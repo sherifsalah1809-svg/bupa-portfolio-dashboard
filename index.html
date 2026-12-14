@@ -146,24 +146,33 @@
 
   <section id="tab-milestones" class="tab-panel">
     <div class="section">
-      <h2>All Milestones</h2>
-      <p class="note">Open a project under the Projects tab to add, edit or delete its milestones.</p>
+      <div class="section-head">
+        <h2>All Milestones</h2>
+        <button class="btn primary" id="add-milestone-all-btn">+ Add Milestone</button>
+      </div>
+      <p class="note">Pick the project from the dropdown when adding. You can also manage a single project's milestones from its detail view under the Projects tab.</p>
       <div class="table-wrap" id="milestones-all-table"></div>
     </div>
   </section>
 
   <section id="tab-raid" class="tab-panel">
     <div class="section">
-      <h2>RAID Log</h2>
-      <p class="note">Open a project under the Projects tab to add, edit or delete its RAID items.</p>
+      <div class="section-head">
+        <h2>RAID Log</h2>
+        <button class="btn primary" id="add-raid-all-btn">+ Add RAID Item</button>
+      </div>
+      <p class="note">Pick the project from the dropdown when adding. You can also manage a single project's RAID items from its detail view under the Projects tab.</p>
       <div class="table-wrap" id="raid-all-table"></div>
     </div>
   </section>
 
   <section id="tab-weekly" class="tab-panel">
     <div class="section">
-      <h2>Weekly Activities</h2>
-      <p class="note">Open a project under the Projects tab to add, edit or delete its weekly activities.</p>
+      <div class="section-head">
+        <h2>Weekly Activities</h2>
+        <button class="btn primary" id="add-weekly-all-btn">+ Add Activity</button>
+      </div>
+      <p class="note">Pick the project from the dropdown when adding. You can also manage a single project's weekly activities from its detail view under the Projects tab.</p>
       <div class="table-wrap" id="weekly-table"></div>
     </div>
   </section>
@@ -277,6 +286,15 @@
   }
   function csvUrl(sheetName) {
     return "https://docs.google.com/spreadsheets/d/" + SHEET_ID + "/gviz/tq?tqx=out:csv&sheet=" + encodeURIComponent(sheetName);
+  }
+  function projectKeyOptions() {
+    return DATA.Portfolio.slice()
+      .sort((a, b) => str(a["Key"]).localeCompare(str(b["Key"])))
+      .map((p) => ({ value: p["Key"], label: p["Key"] + " — " + str(p["Project"]) }));
+  }
+  function projectLabel(key) {
+    const p = DATA.Portfolio.find((r) => str(r["Key"]) === String(key));
+    return p ? (p["Key"] + " — " + str(p["Project"])) : str(key);
   }
 
   // ======== API ========
@@ -410,9 +428,16 @@
         input = document.createElement("textarea");
       } else if (f.type === "select") {
         input = document.createElement("select");
-        (f.options || []).forEach((o) => {
+        const opts = f.optionsFn ? f.optionsFn() : (f.options || []);
+        if (f.placeholder) {
+          const ph = document.createElement("option");
+          ph.value = ""; ph.textContent = f.placeholder;
+          input.appendChild(ph);
+        }
+        opts.forEach((o) => {
           const opt = document.createElement("option");
-          opt.value = o; opt.textContent = o;
+          if (o && typeof o === "object") { opt.value = o.value; opt.textContent = o.label; }
+          else { opt.value = o; opt.textContent = o; }
           input.appendChild(opt);
         });
       } else {
@@ -457,7 +482,9 @@
     { key: "Overview", label: "Overview", type: "textarea", full: true },
     { key: "Notes / Next Action", label: "Notes / Next Action", type: "textarea", full: true }
   ];
+  const PROJECT_KEY_FIELD = { key: "Project Key", label: "Project", type: "select", required: true, full: true, optionsFn: projectKeyOptions, placeholder: "Select a project…" };
   const MILESTONE_FIELDS = [
+    PROJECT_KEY_FIELD,
     { key: "Milestone / Phase", label: "Milestone / Phase", required: true, full: true },
     { key: "Planned Start", label: "Planned Start", type: "date" },
     { key: "Planned End", label: "Planned End", type: "date" },
@@ -469,6 +496,7 @@
     { key: "Notes", label: "Notes", type: "textarea", full: true }
   ];
   const RAID_FIELDS = [
+    PROJECT_KEY_FIELD,
     { key: "Type", label: "Type", type: "select", options: ["Risk", "Action", "Issue", "Decision"] },
     { key: "Description", label: "Description", type: "textarea", required: true, full: true },
     { key: "Likelihood", label: "Likelihood", type: "select", options: ["Low", "Medium", "High"] },
@@ -480,6 +508,7 @@
     { key: "Notes", label: "Notes", type: "textarea", full: true }
   ];
   const WEEKLY_FIELDS = [
+    PROJECT_KEY_FIELD,
     { key: "Activity", label: "Activity", type: "textarea", required: true, full: true },
     { key: "Type", label: "Type", type: "select", options: ["Last Week", "Upcoming Week"] },
     { key: "Owner", label: "Owner" },
@@ -547,13 +576,21 @@
 
   // --- Milestones CRUD ---
   document.getElementById("add-milestone-btn").addEventListener("click", () => {
+    openForm("Add Milestone", MILESTONE_FIELDS, { "Project Key": currentProjectKey }, async (values) => {
+      const pk = values["Project Key"];
+      await apiCreate("Milestones", values, pk);
+      await reloadAndRerender();
+    });
+  });
+  document.getElementById("add-milestone-all-btn").addEventListener("click", () => {
     openForm("Add Milestone", MILESTONE_FIELDS, {}, async (values) => {
-      await apiCreate("Milestones", values, currentProjectKey);
+      const pk = values["Project Key"];
+      await apiCreate("Milestones", values, pk);
       await reloadAndRerender();
     });
   });
   function editMilestone(row) {
-    openForm("Edit Milestone", MILESTONE_FIELDS, row, async (values) => {
+    openForm("Edit Milestone (" + projectLabel(row["Project Key"]) + ")", MILESTONE_FIELDS, row, async (values) => {
       await apiUpdate("Milestones", row["Row ID"], values);
       await reloadAndRerender();
     });
@@ -565,13 +602,21 @@
 
   // --- RAID CRUD ---
   document.getElementById("add-raid-btn").addEventListener("click", () => {
+    openForm("Add RAID Item", RAID_FIELDS, { "Project Key": currentProjectKey }, async (values) => {
+      const pk = values["Project Key"];
+      await apiCreate("RAID Log", values, pk);
+      await reloadAndRerender();
+    });
+  });
+  document.getElementById("add-raid-all-btn").addEventListener("click", () => {
     openForm("Add RAID Item", RAID_FIELDS, {}, async (values) => {
-      await apiCreate("RAID Log", values, currentProjectKey);
+      const pk = values["Project Key"];
+      await apiCreate("RAID Log", values, pk);
       await reloadAndRerender();
     });
   });
   function editRaid(row) {
-    openForm("Edit RAID Item", RAID_FIELDS, row, async (values) => {
+    openForm("Edit RAID Item (" + projectLabel(row["Project Key"]) + ")", RAID_FIELDS, row, async (values) => {
       await apiUpdate("RAID Log", row["Row ID"], values);
       await reloadAndRerender();
     });
@@ -583,13 +628,21 @@
 
   // --- Weekly CRUD ---
   document.getElementById("add-weekly-btn").addEventListener("click", () => {
+    openForm("Add Weekly Activity", WEEKLY_FIELDS, { "Project Key": currentProjectKey }, async (values) => {
+      const pk = values["Project Key"];
+      await apiCreate("Weekly Activities", values, pk);
+      await reloadAndRerender();
+    });
+  });
+  document.getElementById("add-weekly-all-btn").addEventListener("click", () => {
     openForm("Add Weekly Activity", WEEKLY_FIELDS, {}, async (values) => {
-      await apiCreate("Weekly Activities", values, currentProjectKey);
+      const pk = values["Project Key"];
+      await apiCreate("Weekly Activities", values, pk);
       await reloadAndRerender();
     });
   });
   function editWeekly(row) {
-    openForm("Edit Weekly Activity", WEEKLY_FIELDS, row, async (values) => {
+    openForm("Edit Weekly Activity (" + projectLabel(row["Project Key"]) + ")", WEEKLY_FIELDS, row, async (values) => {
       await apiUpdate("Weekly Activities", row["Row ID"], values);
       await reloadAndRerender();
     });
@@ -687,18 +740,21 @@
     renderTable(document.getElementById("milestones-all-table"), msAll, [
       ["Project Key", "Project"], ["Milestone / Phase", "Milestone"], ["Planned Start", "Planned Start"],
       ["Planned End", "Planned End"], ["Progress", "Progress"], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))],
-      ["Owner", "Owner"], ["Notes", "Notes"]
+      ["Owner", "Owner"], ["Notes", "Notes"],
+      ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editMilestone(row), () => deleteMilestone(row)))]
     ], "No milestones found.");
 
     const raidAll = raid.slice().sort((a, b) => str(a["Project Key"]).localeCompare(str(b["Project Key"])));
     renderTable(document.getElementById("raid-all-table"), raidAll, [
       ["Project Key", "Project"], ["Type", "Type"], ["Description", "Description"], ["Likelihood", "Likelihood"],
-      ["Owner", "Owner"], ["Due", "Due"], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))], ["Notes", "Notes"]
+      ["Owner", "Owner"], ["Due", "Due"], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))], ["Notes", "Notes"],
+      ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editRaid(row), () => deleteRaid(row)))]
     ], "No RAID items found.");
 
     renderTable(document.getElementById("weekly-table"), weekly, [
       ["Project Key", "Project"], ["Activity", "Activity"], ["Type", "Type"], ["Owner", "Owner"],
-      ["Date", "Date"], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))], ["Notes", "Notes"]
+      ["Date", "Date"], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))], ["Notes", "Notes"],
+      ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editWeekly(row), () => deleteWeekly(row)))]
     ], "No weekly activities found.");
 
     renderTable(document.getElementById("stakeholders-table"), stakeholders, [
