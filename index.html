@@ -1,1 +1,403 @@
-$(cat /home/claude/github_index.html)
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="Sherif Salah">
+<title>Bupa Project Portfolio — Live Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --fg: #0B2239; --fg-muted: #4F7088; --bg: #ffffff; --panel: #F3F8FC;
+    --border: #D7E6F0; --ok: #127A4E; --warn: #B6560B; --bad: #C0392B;
+    --accent: #0079C8; --accent-dark: #00507F; --accent-tint: #E7F3FB; --teal: #00A99D;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: var(--bg); color: var(--fg); }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 32px 20px 64px; display: flex; flex-direction: column; gap: 28px; }
+  h1 { font-weight: 600; font-size: 28px; margin: 0; color: var(--accent-dark); }
+  .summary { color: var(--fg-muted); margin: 0; font-size: 15px; }
+  .summary b { color: var(--fg); font-weight: 600; }
+  .meta-row { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--fg-muted); }
+  .meta-row button { font: inherit; font-size: 12px; color: var(--accent); background: none; border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--border); }
+  .tab-btn { font: inherit; font-size: 14px; color: var(--fg-muted); background: none; border: none; border-bottom: 2px solid transparent; padding: 10px 14px; cursor: pointer; margin-bottom: -1px; }
+  .tab-btn:hover { color: var(--accent-dark); }
+  .tab-btn.active { color: var(--accent-dark); border-bottom-color: var(--accent); font-weight: 600; }
+  .tab-panel { display: none; flex-direction: column; gap: 28px; }
+  .tab-panel.active { display: flex; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
+  .kpi-card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; gap: 4px; min-height: 64px; }
+  .kpi-card .label { font-size: 12px; color: var(--fg-muted); }
+  .kpi-card .value { font-weight: 600; font-size: 28px; font-variant-numeric: tabular-nums; color: var(--accent-dark); }
+  .kpi-card.ok .value { color: var(--ok); }
+  .kpi-card.warn .value { color: var(--warn); }
+  .section { display: flex; flex-direction: column; gap: 8px; }
+  .section h2 { font-size: 17px; font-weight: 600; margin: 0; }
+  .section .note { font-size: 12px; color: var(--fg-muted); margin: 0; }
+  .chart-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+  .chart-card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; min-height: 200px; position: relative; }
+  .chart-card h3 { font-size: 14px; font-weight: 600; margin: 0 0 10px 0; }
+  .chart-card svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .bar-label, .bar-count { font-size: 12px; fill: var(--fg); }
+  table.dash-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  table.dash-table th, table.dash-table td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  table.dash-table th { font-size: 11.5px; color: var(--fg-muted); font-weight: 600; white-space: nowrap; text-transform: uppercase; letter-spacing: 0.02em; }
+  table.dash-table tbody tr:hover { background: var(--accent-tint); }
+  .status-pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; white-space: nowrap; }
+  .status-pill.ok { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+  .status-pill.warn { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+  .status-pill.bad { background: color-mix(in srgb, var(--bad) 16%, transparent); color: var(--bad); }
+  .status-pill.neutral { background: color-mix(in srgb, var(--fg-muted) 18%, transparent); color: var(--fg-muted); }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+  .table-wrap table.dash-table { border: none; }
+  .table-wrap .dash-table tr:last-child td { border-bottom: none; }
+  .empty-note { font-size: 13px; color: var(--fg-muted); padding: 14px; }
+  .slides-link { color: var(--accent); text-decoration: none; white-space: nowrap; }
+  .slides-link:hover { text-decoration: underline; }
+  footer { font-size: 12px; color: var(--fg-muted); border-top: 1px solid var(--border); padding-top: 16px; }
+  footer a { color: var(--accent); }
+  .err-banner { background: color-mix(in srgb, var(--bad) 12%, transparent); border: 1px solid var(--bad); color: var(--bad); border-radius: 8px; padding: 10px 14px; font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Bupa Project Portfolio</h1>
+  <div class="meta-row">
+    <span id="last-refreshed">—</span>
+    <button id="refresh-btn">Refresh now</button>
+  </div>
+  <div id="error-slot"></div>
+
+  <div class="tabs" role="tablist">
+    <button class="tab-btn active" data-tab="overview" role="tab">Overview</button>
+    <button class="tab-btn" data-tab="projects" role="tab">Projects</button>
+    <button class="tab-btn" data-tab="milestones" role="tab">Milestones</button>
+    <button class="tab-btn" data-tab="raid" role="tab">RAID Log</button>
+    <button class="tab-btn" data-tab="weekly" role="tab">Weekly Activities</button>
+    <button class="tab-btn" data-tab="stakeholders" role="tab">Stakeholders</button>
+  </div>
+
+  <section id="tab-overview" class="tab-panel active">
+    <p class="summary" id="summary">Loading…</p>
+
+    <div class="kpi-grid" id="kpis">
+      <div class="kpi-card" id="kpi-total"><span class="label">Total Projects</span><span class="value">—</span></div>
+      <div class="kpi-card ok" id="kpi-ontrack"><span class="label">On-Track</span><span class="value">—</span></div>
+      <div class="kpi-card warn" id="kpi-attention"><span class="label">At Risk / Delayed</span><span class="value">—</span></div>
+      <div class="kpi-card" id="kpi-notstarted"><span class="label">Not Started</span><span class="value">—</span></div>
+      <div class="kpi-card ok" id="kpi-completed"><span class="label">Completed</span><span class="value">—</span></div>
+    </div>
+
+    <div class="chart-row">
+      <div class="chart-card" id="chart-status"><h3>Projects by Status</h3><div class="chart-target"></div></div>
+      <div class="chart-card" id="chart-function"><h3>Projects by Function</h3><div class="chart-target"></div></div>
+    </div>
+
+    <div class="section">
+      <h2>Needs Attention — At Risk &amp; Delayed Projects</h2>
+      <p class="note">Portfolio tab, filtered to Status = At Risk or Delayed. Includes a link to the shared weekly Slides deck.</p>
+      <div class="table-wrap" id="attention-table"></div>
+    </div>
+
+    <div class="section">
+      <h2>Open RAID Items</h2>
+      <p class="note">RAID Log tab, open risks/actions/issues/decisions, sorted by due date. Full history is under the RAID Log tab.</p>
+      <div class="table-wrap" id="raid-table"></div>
+    </div>
+
+    <div class="section">
+      <h2>Milestones — Overdue &amp; Due Soon</h2>
+      <p class="note">Milestones tab, incomplete milestones due within 45 days or past their planned end date. Full list is under the Milestones tab.</p>
+      <div class="table-wrap" id="milestones-table"></div>
+    </div>
+  </section>
+
+  <section id="tab-projects" class="tab-panel">
+    <div class="section">
+      <h2>All Projects</h2>
+      <p class="note">Full tracked portfolio, with a link to the shared weekly Slides deck for each project.</p>
+      <div class="table-wrap" id="portfolio-table"></div>
+    </div>
+  </section>
+
+  <section id="tab-milestones" class="tab-panel">
+    <div class="section">
+      <h2>All Milestones</h2>
+      <p class="note">Every tracked milestone across all projects.</p>
+      <div class="table-wrap" id="milestones-all-table"></div>
+    </div>
+  </section>
+
+  <section id="tab-raid" class="tab-panel">
+    <div class="section">
+      <h2>RAID Log</h2>
+      <p class="note">Every tracked risk, action, issue and decision, open and closed.</p>
+      <div class="table-wrap" id="raid-all-table"></div>
+    </div>
+  </section>
+
+  <section id="tab-weekly" class="tab-panel">
+    <div class="section">
+      <h2>Weekly Activities</h2>
+      <p class="note">Last-week and upcoming-week activities by project.</p>
+      <div class="table-wrap" id="weekly-table"></div>
+    </div>
+  </section>
+
+  <section id="tab-stakeholders" class="tab-panel">
+    <div class="section">
+      <h2>Stakeholders</h2>
+      <div class="table-wrap" id="stakeholders-table"></div>
+    </div>
+  </section>
+
+  <footer>
+    Data source: <a href="https://docs.google.com/spreadsheets/d/191tPXPnqbZzw-CkPeEttvdj17Jltnv38PKmFFMkg2NU/edit" target="_blank" rel="noopener">Bupa Project Portfolio Tracker</a> (Google Sheets, public link). This page fetches that sheet live, client-side, on every load. Every project links to the shared weekly status Slides deck (same deck for every project — find your project's slide inside it).
+  </footer>
+</div>
+
+<script>
+(function () {
+  const SHEET_ID = "191tPXPnqbZzw-CkPeEttvdj17Jltnv38PKmFFMkg2NU";
+  const STATUS_ORDER = ["Not Started", "On-Track", "At Risk", "Delayed", "Completed"];
+  const COLORS = ["#0079C8", "#00A99D", "#5FA8D3", "#F2A541", "#7B6FA0", "#4F7088", "#8BC6E0"];
+  const SLIDES_URL = "https://1drv.ms/p/c/e766498daae38a6d/IQBVbcpWGlo4Q73bRTGNa1PQAcw7JvTfmc9BxvYR0DMYVy0?e=wKQ60S";
+
+  function csvUrl(sheetName) {
+    return "https://docs.google.com/spreadsheets/d/" + SHEET_ID + "/gviz/tq?tqx=out:csv&sheet=" + encodeURIComponent(sheetName);
+  }
+
+  function str(v) { return v == null ? "" : String(v).trim(); }
+
+  function parseDate(v) {
+    const s = str(v);
+    if (!s) return null;
+    const d = new Date(s.length <= 10 ? s + "T00:00:00Z" : s);
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  function statusClass(s) {
+    if (s === "On-Track" || s === "Completed") return "ok";
+    if (s === "At Risk" || s === "In Progress") return "warn";
+    if (s === "Delayed") return "bad";
+    return "neutral";
+  }
+
+  function pill(s) {
+    const span = document.createElement("span");
+    span.className = "status-pill " + statusClass(s);
+    span.textContent = s || "—";
+    return span;
+  }
+
+  function slidesLink() {
+    const a = document.createElement("a");
+    a.href = SLIDES_URL;
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.className = "slides-link";
+    a.textContent = "Open deck";
+    return a;
+  }
+
+  async function loadSheet(name) {
+    const rows = await d3.csv(csvUrl(name), d3.autoType);
+    return rows;
+  }
+
+  function renderTable(el, rows, columns, emptyText) {
+    el.innerHTML = "";
+    if (!rows || !rows.length) {
+      const p = document.createElement("p");
+      p.className = "empty-note";
+      p.textContent = emptyText || "No rows.";
+      el.appendChild(p);
+      return;
+    }
+    const table = document.createElement("table");
+    table.className = "dash-table";
+    const thead = document.createElement("thead");
+    const htr = document.createElement("tr");
+    columns.forEach(([, label]) => {
+      const th = document.createElement("th");
+      th.textContent = label;
+      htr.appendChild(th);
+    });
+    thead.appendChild(htr);
+    table.appendChild(thead);
+    const tbody = document.createElement("tbody");
+    rows.forEach((r) => {
+      const tr = document.createElement("tr");
+      columns.forEach(([field, , render]) => {
+        const td = document.createElement("td");
+        const raw = field === "_slides" ? null : r[field];
+        if (render) render(td, raw, r);
+        else td.textContent = str(raw);
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    el.appendChild(table);
+  }
+
+  function barChart(container, data, labelField, valueField) {
+    container.innerHTML = "";
+    const target = document.createElement("div");
+    container.appendChild(target);
+    const svg = d3.select(target).append("svg");
+    const width = container.clientWidth || 280;
+    const rowH = 28;
+    const height = Math.max(1, data.length) * rowH + 10;
+    svg.attr("viewBox", "0 0 " + width + " " + height).attr("height", height);
+    if (!data.length) return;
+    const maxVal = Math.max(1, d3.max(data, (d) => +d[valueField]));
+    const labelW = Math.min(120, width * 0.35);
+    const barAreaW = Math.max(40, width - labelW - 48);
+    const x = d3.scaleLinear().domain([0, maxVal]).range([0, barAreaW]);
+    const rows = svg.selectAll("g.row").data(data).join("g")
+      .attr("class", "row")
+      .attr("transform", (d, i) => "translate(0," + (i * rowH + 4) + ")");
+    rows.append("text").attr("class", "bar-label").attr("x", 0).attr("y", rowH / 2).attr("dy", "0.32em").text((d) => d[labelField]);
+    rows.append("rect").attr("x", labelW).attr("y", 2).attr("height", rowH - 10).attr("rx", 3)
+      .attr("width", (d) => x(+d[valueField]))
+      .style("fill", (d, i) => COLORS[i % COLORS.length]);
+    rows.append("text").attr("class", "bar-count").attr("x", (d) => labelW + x(+d[valueField]) + 6).attr("y", rowH / 2).attr("dy", "0.32em").text((d) => d[valueField]);
+  }
+
+  // --- Tabs ---
+  const tabButtons = Array.from(document.querySelectorAll(".tab-btn"));
+  const panels = {};
+  document.querySelectorAll(".tab-panel").forEach((el) => {
+    panels[el.id.replace("tab-", "")] = el;
+  });
+  function showTab(name) {
+    if (!panels[name]) name = "overview";
+    tabButtons.forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+    Object.entries(panels).forEach(([k, el]) => el.classList.toggle("active", k === name));
+    history.replaceState(null, "", "#" + name);
+  }
+  tabButtons.forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+  showTab((location.hash || "#overview").slice(1));
+
+  async function refresh() {
+    const errSlot = document.getElementById("error-slot");
+    errSlot.innerHTML = "";
+    try {
+      const [portfolio, milestones, raid, stakeholders, weekly] = await Promise.all([
+        loadSheet("Portfolio"), loadSheet("Milestones"), loadSheet("RAID Log"), loadSheet("Stakeholders"), loadSheet("Weekly Activities")
+      ]);
+
+      // KPIs & status breakdown
+      const by = {};
+      STATUS_ORDER.forEach((s) => (by[s] = 0));
+      portfolio.forEach((r) => { const s = str(r["Status"]); if (by[s] == null) by[s] = 0; by[s] += 1; });
+      const attention = (by["At Risk"] || 0) + (by["Delayed"] || 0);
+      document.querySelector("#kpi-total .value").textContent = portfolio.length;
+      document.querySelector("#kpi-ontrack .value").textContent = by["On-Track"] || 0;
+      document.querySelector("#kpi-attention .value").textContent = attention;
+      document.querySelector("#kpi-notstarted .value").textContent = by["Not Started"] || 0;
+      document.querySelector("#kpi-completed .value").textContent = by["Completed"] || 0;
+
+      document.getElementById("summary").innerHTML =
+        "Tracking <b>" + portfolio.length + "</b> projects — <b>" + (by["On-Track"] || 0) + "</b> on-track, <b>" +
+        attention + "</b> need attention, <b>" + (by["Completed"] || 0) + "</b> completed.";
+
+      barChart(document.querySelector("#chart-status .chart-target"), STATUS_ORDER.map((s) => ({ status: s, count: by[s] || 0 })), "status", "count");
+
+      const byFn = {};
+      portfolio.forEach((r) => { const f = str(r["Function"]) || "Unspecified"; byFn[f] = (byFn[f] || 0) + 1; });
+      barChart(document.querySelector("#chart-function .chart-target"), Object.keys(byFn).sort().map((f) => ({ function: f, count: byFn[f] })), "function", "count");
+
+      // Attention table (with Slides link)
+      const attentionRows = portfolio.filter((r) => ["At Risk", "Delayed"].includes(str(r["Status"]))).sort((a, b) => str(a["Key"]).localeCompare(str(b["Key"])));
+      renderTable(document.getElementById("attention-table"), attentionRows, [
+        ["Key", "Key"], ["Project", "Project"], ["Business SPOC", "SPOC"],
+        ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))],
+        ["Progress", "Progress"], ["Notes / Next Action", "Next Action"],
+        ["_slides", "Slides", (td) => td.appendChild(slidesLink())]
+      ], "No projects currently At Risk or Delayed.");
+
+      // RAID open (overview preview)
+      const raidOpen = raid.filter((r) => str(r["Status"]).toLowerCase() !== "closed").sort((a, b) => {
+        const da = parseDate(a["Due"]), dbb = parseDate(b["Due"]);
+        if (!da && !dbb) return 0; if (!da) return 1; if (!dbb) return -1; return da - dbb;
+      });
+      renderTable(document.getElementById("raid-table"), raidOpen, [
+        ["Project Key", "Project"], ["Type", "Type"], ["Description", "Description"], ["Owner", "Owner"],
+        ["Due", "Due", (td, raw) => (td.textContent = str(raw) || "—")],
+        ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))]
+      ], "No open RAID items.");
+
+      // Full RAID log (its own tab)
+      const raidAll = raid.slice().sort((a, b) => str(a["Project Key"]).localeCompare(str(b["Project Key"])));
+      renderTable(document.getElementById("raid-all-table"), raidAll, [
+        ["Project Key", "Project"], ["Type", "Type"], ["Description", "Description"], ["Likelihood", "Likelihood"],
+        ["Mitigation / Action", "Mitigation / Action"], ["Owner", "Owner"], ["Raised", "Raised"],
+        ["Due", "Due", (td, raw) => (td.textContent = str(raw) || "—")],
+        ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))], ["Notes", "Notes"]
+      ], "No RAID items found.");
+
+      // Milestones watch (overview preview)
+      const now = new Date();
+      const horizon = new Date(now.getTime() + 45 * 24 * 3600 * 1000);
+      const msWatch = milestones
+        .filter((r) => str(r["Status"]).toLowerCase() !== "completed")
+        .map((r) => Object.assign({}, r, { _end: parseDate(r["Planned End"]) }))
+        .filter((r) => r._end && r._end <= horizon)
+        .sort((a, b) => a._end - b._end);
+      renderTable(document.getElementById("milestones-table"), msWatch, [
+        ["Project Key", "Project"], ["Milestone / Phase", "Milestone"], ["Planned End", "Planned End"],
+        ["Progress", "Progress"], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))], ["Owner", "Owner"]
+      ], "Nothing overdue or due in the next 45 days.");
+
+      // All milestones (its own tab)
+      const msAll = milestones.slice().sort((a, b) => {
+        const k = str(a["Project Key"]).localeCompare(str(b["Project Key"]));
+        if (k !== 0) return k;
+        const da = parseDate(a["Planned Start"]), dbb = parseDate(b["Planned Start"]);
+        if (!da && !dbb) return 0; if (!da) return 1; if (!dbb) return -1; return da - dbb;
+      });
+      renderTable(document.getElementById("milestones-all-table"), msAll, [
+        ["Project Key", "Project"], ["Milestone / Phase", "Milestone"], ["Planned Start", "Planned Start"],
+        ["Planned End", "Planned End"], ["Actual Start", "Actual Start"], ["Actual End", "Actual End"],
+        ["Progress", "Progress"], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))],
+        ["Owner", "Owner"], ["Notes", "Notes"]
+      ], "No milestones found.");
+
+      // Weekly activities (its own tab)
+      renderTable(document.getElementById("weekly-table"), weekly, [
+        ["Project Key", "Project"], ["Activity", "Activity"], ["Type", "Type"], ["Owner", "Owner"],
+        ["Date", "Date", (td, raw) => (td.textContent = str(raw) || "—")],
+        ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))], ["Notes", "Notes"]
+      ], "No weekly activities found.");
+
+      // Full portfolio (with Slides link)
+      renderTable(document.getElementById("portfolio-table"), portfolio, [
+        ["Key", "Key"], ["Project", "Project"], ["Business SPOC", "SPOC"], ["Function", "Function"],
+        ["Progress", "Progress"], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))], ["Last Updated", "Last Updated"],
+        ["_slides", "Slides", (td) => td.appendChild(slidesLink())]
+      ], "No projects found.");
+
+      renderTable(document.getElementById("stakeholders-table"), stakeholders, [
+        ["Name", "Name"], ["Organization / Role", "Role"], ["Project(s)", "Project(s)"], ["Notes", "Notes"]
+      ], "No stakeholders listed.");
+
+      document.getElementById("last-refreshed").textContent = "Last refreshed " + new Date().toLocaleString();
+    } catch (err) {
+      errSlot.innerHTML = "";
+      const div = document.createElement("div");
+      div.className = "err-banner";
+      div.textContent = "Couldn't load live data from the Google Sheet (" + (err && err.message ? err.message : "unknown error") + "). Make sure the sheet is still shared as \"Anyone with the link can view.\"";
+      errSlot.appendChild(div);
+    }
+  }
+
+  document.getElementById("refresh-btn").addEventListener("click", refresh);
+  refresh();
+})();
+</script>
+</body>
+</html>
