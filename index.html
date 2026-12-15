@@ -6,6 +6,7 @@
 <meta name="author" content="Sherif Salah">
 <title>Bupa PMO System</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
   :root {
     color-scheme: light;
@@ -146,9 +147,9 @@
     <button class="tab-btn" data-tab="milestones" role="tab">Milestones</button>
     <button class="tab-btn" data-tab="raid" role="tab">RAID Log</button>
     <button class="tab-btn" data-tab="weekly" role="tab">Weekly Activities</button>
-    <button class="tab-btn" data-tab="stakeholders" role="tab">Stakeholders</button>
     <button class="tab-btn" data-tab="weekly-updates" role="tab">Weekly Updates</button>
     <button class="tab-btn" data-tab="project-plan" role="tab">Project Plan</button>
+    <button class="tab-btn" data-tab="stakeholders" role="tab">Stakeholders</button>
   </div>
 
   <section id="tab-overview" class="tab-panel active">
@@ -165,7 +166,10 @@
       <div class="chart-card" id="chart-function"><h3>Projects by Function</h3><div class="chart-target"></div></div>
     </div>
     <div class="section">
-      <h2>Needs Attention — At Risk &amp; Delayed Projects</h2>
+      <div class="section-head">
+        <h2>Needs Attention — At Risk &amp; Delayed Projects</h2>
+        <button class="btn small export-excel-btn" data-table="attention-table" data-name="Needs Attention">Export to Excel</button>
+      </div>
       <p class="note">Filtered to Status = At Risk or Delayed. Includes a link to each project's own Slides deck.</p>
       <div class="table-wrap" id="attention-table"></div>
     </div>
@@ -175,6 +179,7 @@
     <div class="section">
       <div class="section-head">
         <h2>All Projects</h2>
+        <button class="btn small export-excel-btn" data-table="portfolio-table" data-name="Projects">Export to Excel</button>
         <button class="btn primary" id="add-project-btn">+ Add Project</button>
       </div>
       <p class="note">Click a project name to open its Overview, Impacted Systems, Milestones, RAID Log and Weekly Activities. Click a column header to sort.</p>
@@ -194,6 +199,7 @@
     <div class="section">
       <div class="section-head">
         <h2>All Milestones</h2>
+        <button class="btn small export-excel-btn" data-table="milestones-all-table" data-name="Milestones">Export to Excel</button>
         <button class="btn primary" id="add-milestone-all-btn">+ Add Milestone</button>
       </div>
       <p class="note">Pick the project from the dropdown when adding. You can also manage a single project's milestones from its detail view under the Projects tab.</p>
@@ -212,6 +218,7 @@
     <div class="section">
       <div class="section-head">
         <h2>RAID Log</h2>
+        <button class="btn small export-excel-btn" data-table="raid-all-table" data-name="RAID Log">Export to Excel</button>
         <button class="btn primary" id="add-raid-all-btn">+ Add RAID Item</button>
       </div>
       <p class="note">Pick the project from the dropdown when adding. You can also manage a single project's RAID items from its detail view under the Projects tab.</p>
@@ -230,6 +237,7 @@
     <div class="section">
       <div class="section-head">
         <h2>Weekly Activities</h2>
+        <button class="btn small export-excel-btn" data-table="weekly-table" data-name="Weekly Activities">Export to Excel</button>
         <button class="btn primary" id="add-weekly-all-btn">+ Add Activity</button>
       </div>
       <p class="note">Pick the project from the dropdown when adding. You can also manage a single project's weekly activities from its detail view under the Projects tab.</p>
@@ -244,21 +252,12 @@
     </div>
   </section>
 
-  <section id="tab-stakeholders" class="tab-panel">
-    <div class="section">
-      <h2>Stakeholders</h2>
-      <div class="filter-bar" id="stakeholders-filter-bar">
-        <input type="text" id="stakeholders-search" class="filter-input" placeholder="Search stakeholders…">
-        <button class="btn small" id="stakeholders-filter-clear">Clear filters</button>
-        <span class="note" id="stakeholders-filter-count"></span>
-      </div>
-      <div class="table-wrap" id="stakeholders-table"></div>
-    </div>
-  </section>
-
   <section id="tab-weekly-updates" class="tab-panel">
     <div class="section">
-      <h2>Weekly Updates</h2>
+      <div class="section-head">
+        <h2>Weekly Updates</h2>
+        <button class="btn small export-excel-btn" data-table="weekly-updates-table" data-name="Weekly Updates">Export to Excel</button>
+      </div>
       <p class="note">Each project's weekly status deck. Edit a project to set or change its Slides URL.</p>
       <div class="table-wrap" id="weekly-updates-table"></div>
     </div>
@@ -266,9 +265,27 @@
 
   <section id="tab-project-plan" class="tab-panel">
     <div class="section">
-      <h2>Project Plan</h2>
+      <div class="section-head">
+        <h2>Project Plan</h2>
+        <button class="btn small export-excel-btn" data-table="project-plan-table" data-name="Project Plan">Export to Excel</button>
+      </div>
       <p class="note">Each project's plan document. Edit a project to set or change its Plan URL.</p>
       <div class="table-wrap" id="project-plan-table"></div>
+    </div>
+  </section>
+
+  <section id="tab-stakeholders" class="tab-panel">
+    <div class="section">
+      <div class="section-head">
+        <h2>Stakeholders</h2>
+        <button class="btn small export-excel-btn" data-table="stakeholders-table" data-name="Stakeholders">Export to Excel</button>
+      </div>
+      <div class="filter-bar" id="stakeholders-filter-bar">
+        <input type="text" id="stakeholders-search" class="filter-input" placeholder="Search stakeholders…">
+        <button class="btn small" id="stakeholders-filter-clear">Clear filters</button>
+        <span class="note" id="stakeholders-filter-count"></span>
+      </div>
+      <div class="table-wrap" id="stakeholders-table"></div>
     </div>
   </section>
 
@@ -507,8 +524,22 @@
   }
 
   // ======== table rendering ========
-  function renderTable(el, rows, columns, emptyText) {
+  const tableSort = {}; // keyed by sortOpts.key -> { field, dir }
+  function applySort(sortKey, rows) {
+    const state = tableSort[sortKey];
+    if (!state || !state.field) return rows;
+    const field = state.field, dir = state.dir;
+    return rows.slice().sort((a, b) => {
+      const an = parseSortValue(a[field]), bn = parseSortValue(b[field]);
+      if (an != null && bn != null) return (an - bn) * dir;
+      return str(a[field]).localeCompare(str(b[field])) * dir;
+    });
+  }
+  // sortOpts (optional): { key, onSort } — key names this table's persisted sort state;
+  // onSort is called after a header click to re-render (defaults to render()).
+  function renderTable(el, rows, columns, emptyText, sortOpts) {
     el.innerHTML = "";
+    if (sortOpts && sortOpts.key && rows && rows.length) rows = applySort(sortOpts.key, rows);
     if (!rows || !rows.length) {
       const p = document.createElement("p");
       p.className = "empty-note";
@@ -520,9 +551,26 @@
     table.className = "dash-table";
     const thead = document.createElement("thead");
     const htr = document.createElement("tr");
-    columns.forEach(([, label]) => {
+    columns.forEach(([field, label]) => {
       const th = document.createElement("th");
       th.textContent = label;
+      if (sortOpts && sortOpts.key && field && !String(field).startsWith("_")) {
+        th.className = "sortable";
+        const state = tableSort[sortOpts.key];
+        if (state && state.field === field) {
+          const arrow = document.createElement("span");
+          arrow.className = "sort-arrow";
+          arrow.textContent = state.dir === 1 ? "▲" : "▼";
+          th.appendChild(arrow);
+        }
+        th.addEventListener("click", () => {
+          const cur = tableSort[sortOpts.key] || {};
+          if (cur.field === field) cur.dir = -(cur.dir || 1);
+          else { cur.field = field; cur.dir = 1; }
+          tableSort[sortOpts.key] = cur;
+          (sortOpts.onSort || render)();
+        });
+      }
       htr.appendChild(th);
     });
     thead.appendChild(htr);
@@ -691,12 +739,15 @@
   });
 
   // ======== field schemas ========
+  const QUARTER_OPTIONS = ["Q1 Initiatives", "Q2 Initiatives", "Q3 Initiatives", "Q4 Initiatives"];
+  const DELIVERY_YEAR_OPTIONS = ["2026", "2027"];
   const PROJECT_FIELDS = [
     { key: "Project", label: "Project Name", required: true, full: true },
+    { key: "Project Lead", label: "Project Lead" },
     { key: "Business SPOC", label: "Business SPOC" },
     { key: "Function", label: "Function" },
-    { key: "Quarter", label: "Quarter" },
-    { key: "Year", label: "Year" },
+    { key: "Quarter", label: "Quarter", type: "select", options: QUARTER_OPTIONS, placeholder: "Select quarter…" },
+    { key: "Year", label: "Delivery Year", type: "select", options: DELIVERY_YEAR_OPTIONS, placeholder: "Select year…" },
     { key: "Progress", label: "Progress (%)", type: "percent" },
     { key: "Status", label: "Status", type: "select", options: STATUS_ORDER },
     { key: "Impacted Systems", label: "Impacted Systems", full: true },
@@ -704,6 +755,7 @@
     { key: "Project Repo URL", label: "Project Repo URL", type: "url", full: true },
     { key: "Project Slides URL", label: "Project Slides URL", type: "url", full: true },
     { key: "Project Plan URL", label: "Project Plan URL", type: "url", full: true },
+    { key: "JIRA URL", label: "JIRA URL", type: "url", full: true },
     { key: "Overview", label: "Overview", type: "textarea", full: true },
     { key: "Notes / Next Action", label: "Notes / Next Action", type: "textarea", full: true }
   ];
@@ -769,7 +821,7 @@
       ["Milestone / Phase", "Milestone"], ["Planned Start", "Start"], ["Planned End", "End"],
       ["Progress", "Progress", (td, raw) => { td.textContent = formatPercent(raw); }], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))], ["Owner", "Owner"],
       ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editMilestone(row), () => deleteMilestone(row)))]
-    ], "No milestones yet.");
+    ], "No milestones yet.", { key: "detail-milestones", onSort: renderDetail });
 
     const raid = DATA["RAID Log"].filter((r) => str(r["Project Key"]) === String(currentProjectKey))
       .sort((a, b) => str(a["Status"]).localeCompare(str(b["Status"])));
@@ -777,7 +829,7 @@
       ["Type", "Type"], ["Description", "Description"], ["Likelihood", "Likelihood"], ["Owner", "Owner"],
       ["Due", "Due"], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))],
       ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editRaid(row), () => deleteRaid(row)))]
-    ], "No RAID items yet.");
+    ], "No RAID items yet.", { key: "detail-raid", onSort: renderDetail });
 
     const wk = DATA["Weekly Activities"].filter((r) => str(r["Project Key"]) === String(currentProjectKey))
       .sort((a, b) => { const da = parseDate(a["Date"]), db = parseDate(b["Date"]); if (!da && !db) return 0; if (!da) return 1; if (!db) return -1; return db - da; });
@@ -785,7 +837,7 @@
       ["Activity", "Activity"], ["Type", "Type"], ["Owner", "Owner"], ["Date", "Date"],
       ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))],
       ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editWeekly(row), () => deleteWeekly(row)))]
-    ], "No weekly activities yet.");
+    ], "No weekly activities yet.", { key: "detail-weekly", onSort: renderDetail });
   }
 
   // ======== local-state CRUD application ========
@@ -918,6 +970,21 @@
     if (!confirm("Delete this weekly activity?")) return;
     try { await apiDelete("Weekly Activities", row["Row ID"]); applyDeleteLocal("Weekly Activities", row["Row ID"]); afterLocalChange(); } catch (err) { alert(err.message); }
   }
+
+  // --- Export to Excel (any tab's currently rendered/filtered table) ---
+  function exportTableToExcel(tableWrapId, filename) {
+    const wrap = document.getElementById(tableWrapId);
+    const table = wrap && wrap.querySelector("table");
+    if (!table) { alert("Nothing to export yet."); return; }
+    const ws = XLSX.utils.table_to_sheet(table, { raw: false });
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Export");
+    const safeName = (filename || "Export").replace(/[^A-Za-z0-9 _-]/g, "");
+    XLSX.writeFile(wb, safeName + " " + new Date().toISOString().slice(0, 10) + ".xlsx");
+  }
+  document.querySelectorAll(".export-excel-btn").forEach((btn) => {
+    btn.addEventListener("click", () => exportTableToExcel(btn.dataset.table, btn.dataset.name));
+  });
 
   // --- Project CRUD ---
   document.getElementById("add-project-btn").addEventListener("click", () => {
@@ -1225,7 +1292,7 @@
       ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))],
       ["Progress", "Progress", (td, raw) => { td.textContent = formatPercent(raw); }], ["Notes / Next Action", "Next Action"],
       ["_slides", "Slides", (td, raw, r) => td.appendChild(slidesLink(r))]
-    ], "No projects currently At Risk or Delayed.");
+    ], "No projects currently At Risk or Delayed.", { key: "attention" });
 
     populateProjectFilterOptions();
     renderProjectsTable();
@@ -1242,7 +1309,7 @@
       ["Planned End", "Planned End"], ["Progress", "Progress", (td, raw) => { td.textContent = formatPercent(raw); }], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))],
       ["Owner", "Owner"], ["Notes", "Notes"],
       ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editMilestone(row), () => deleteMilestone(row)))]
-    ], "No milestones found.");
+    ], "No milestones found.", { key: "milestones-all" });
 
     populateLinkedFilterOptions("raid");
     const raidAll = raid.slice().sort((a, b) => str(a["Project Key"]).localeCompare(str(b["Project Key"])));
@@ -1251,7 +1318,7 @@
       ["Project Key", "Project", (td, raw) => { td.textContent = projectLabel(raw); }], ["Type", "Type"], ["Description", "Description"], ["Likelihood", "Likelihood"],
       ["Owner", "Owner"], ["Due", "Due"], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))], ["Notes", "Notes"],
       ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editRaid(row), () => deleteRaid(row)))]
-    ], "No RAID items found.");
+    ], "No RAID items found.", { key: "raid-all" });
 
     populateLinkedFilterOptions("weekly");
     const weeklyFiltered = filterLinkedRows(weekly, weeklyFilters, ["Activity", "Owner", "Notes", "Status"], "weekly-filter-count", "activity");
@@ -1259,23 +1326,23 @@
       ["Project Key", "Project", (td, raw) => { td.textContent = projectLabel(raw); }], ["Activity", "Activity"], ["Type", "Type"], ["Owner", "Owner"],
       ["Date", "Date"], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))], ["Notes", "Notes"],
       ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editWeekly(row), () => deleteWeekly(row)))]
-    ], "No weekly activities found.");
+    ], "No weekly activities found.", { key: "weekly-all" });
 
     const stakeholdersFiltered = filterStakeholderRows(stakeholders, ["Name", "Organization / Role", "Project(s)", "Notes"]);
     renderTable(document.getElementById("stakeholders-table"), stakeholdersFiltered, [
       ["Name", "Name"], ["Organization / Role", "Role"], ["Project(s)", "Project(s)"], ["Notes", "Notes"]
-    ], "No stakeholders listed.");
+    ], "No stakeholders listed.", { key: "stakeholders" });
 
     const projectsByKey = portfolio.slice().sort((a, b) => str(a["Key"]).localeCompare(str(b["Key"])));
     renderTable(document.getElementById("weekly-updates-table"), projectsByKey, [
       ["Key", "Key", (td, raw) => renderKeyCell(td, raw)], ["Project", "Project"],
       ["_slides", "Slides", (td, raw, r) => td.appendChild(slidesLink(r))]
-    ], "No projects found.");
+    ], "No projects found.", { key: "weekly-updates" });
 
     renderTable(document.getElementById("project-plan-table"), projectsByKey, [
       ["Key", "Key", (td, raw) => renderKeyCell(td, raw)], ["Project", "Project"],
       ["_plan", "Plan", (td, raw, r) => td.appendChild(planLink(r))]
-    ], "No projects found.");
+    ], "No projects found.", { key: "project-plan" });
 
     document.getElementById("last-refreshed").textContent = "Last refreshed " + new Date().toLocaleString();
   }
