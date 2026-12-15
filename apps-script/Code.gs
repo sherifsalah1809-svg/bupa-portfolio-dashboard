@@ -11,7 +11,8 @@ var SHEETS = {
   "Milestones": { idCol: "Row ID", prefix: "MS-", numericId: false },
   "RAID Log": { idCol: "Row ID", prefix: "RA-", numericId: false },
   "Weekly Activities": { idCol: "Row ID", prefix: "WK-", numericId: false },
-  "Stakeholders": { idCol: null, prefix: null, numericId: false }
+  "Stakeholders": { idCol: null, prefix: null, numericId: false },
+  "Slide Requests": { idCol: "Row ID", prefix: "SR-", numericId: false }
 };
 
 function getSheet_(name) {
@@ -168,6 +169,12 @@ function doPost(e) {
       if (sheet !== "Portfolio") fields["Project Key"] = body.projectKey || fields["Project Key"];
       if (sheet === "Portfolio" && !fields["Last Updated"]) {
         fields["Last Updated"] = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd");
+      }
+      if (sheet === "Slide Requests") {
+        if (!fields["Requested At"]) {
+          fields["Requested At"] = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm");
+        }
+        if (!fields["Status"]) fields["Status"] = "Pending";
       }
       var id = createRow_(sheet, fields);
       return jsonOut_({ ok: true, id: id });
