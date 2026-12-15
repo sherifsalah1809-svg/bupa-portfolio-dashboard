@@ -431,6 +431,13 @@
         <button class="btn small export-excel-btn" data-table="weekly-updates-table" data-name="Weekly Updates">Export to Excel</button>
       </div>
       <p class="note">Each project's weekly status deck. Edit a project to set or change its Slides URL.</p>
+      <div class="filter-bar" id="weekly-updates-filter-bar">
+        <input type="text" id="weekly-updates-search" class="filter-input" placeholder="Search weekly updates…">
+        <select id="weekly-updates-filter-project" class="filter-select"><option value="">All Projects</option></select>
+        <select id="weekly-updates-filter-function" class="filter-select"><option value="">All Functions</option></select>
+        <button class="btn small" id="weekly-updates-filter-clear">Clear filters</button>
+        <span class="note" id="weekly-updates-filter-count"></span>
+      </div>
       <div class="table-wrap" id="weekly-updates-table"></div>
     </div>
   </section>
@@ -442,6 +449,13 @@
         <button class="btn small export-excel-btn" data-table="project-plan-table" data-name="Project Plan">Export to Excel</button>
       </div>
       <p class="note">Each project's plan document. Edit a project to set or change its Plan URL.</p>
+      <div class="filter-bar" id="project-plan-filter-bar">
+        <input type="text" id="project-plan-search" class="filter-input" placeholder="Search project plans…">
+        <select id="project-plan-filter-project" class="filter-select"><option value="">All Projects</option></select>
+        <select id="project-plan-filter-function" class="filter-select"><option value="">All Functions</option></select>
+        <button class="btn small" id="project-plan-filter-clear">Clear filters</button>
+        <span class="note" id="project-plan-filter-count"></span>
+      </div>
       <div class="table-wrap" id="project-plan-table"></div>
     </div>
   </section>
@@ -1395,6 +1409,8 @@
   const raidFilters = { search: "", project: "", function: "" };
   const weeklyFilters = { search: "", project: "", function: "" };
   const stakeholderFilters = { search: "" };
+  const weeklyUpdatesFilters = { search: "", project: "", function: "" };
+  const projectPlanFilters = { search: "", project: "", function: "" };
   function projectFunction(key) {
     const p = DATA.Portfolio.find((r) => str(r["Key"]) === String(key));
     return p ? str(p["Function"]) : "";
@@ -1453,6 +1469,19 @@
       rerender();
     });
   }
+  function filterProjectListRows(rows, filters, searchFields, countElId, noun) {
+    const total = rows.length;
+    let out = rows.slice();
+    if (filters.project) out = out.filter((r) => str(r["Key"]) === filters.project);
+    if (filters.function) out = out.filter((r) => str(r["Function"]) === filters.function);
+    if (filters.search) {
+      const q = filters.search.trim().toLowerCase();
+      if (q) out = out.filter((r) => searchFields.some((f) => str(r[f]).toLowerCase().includes(q)));
+    }
+    const countEl = document.getElementById(countElId);
+    if (countEl) countEl.textContent = (out.length === total) ? (total + " " + noun + (total === 1 ? "" : "s")) : ("Showing " + out.length + " of " + total + " " + noun + "s");
+    return out;
+  }
   function filterStakeholderRows(rows, searchFields) {
     const total = rows.length;
     let out = rows.slice();
@@ -1467,6 +1496,8 @@
   wireLinkedFilterControls("milestones", milestoneFilters, render);
   wireLinkedFilterControls("raid", raidFilters, render);
   wireLinkedFilterControls("weekly", weeklyFilters, render);
+  wireLinkedFilterControls("weekly-updates", weeklyUpdatesFilters, render);
+  wireLinkedFilterControls("project-plan", projectPlanFilters, render);
   (function wireStakeholderFilterControls() {
     const searchEl = document.getElementById("stakeholders-search");
     const clearEl = document.getElementById("stakeholders-filter-clear");
@@ -1547,12 +1578,16 @@
     ], "No stakeholders listed.", { key: "stakeholders" });
 
     const projectsByKey = portfolio.slice().sort((a, b) => str(a["Key"]).localeCompare(str(b["Key"])));
-    renderTable(document.getElementById("weekly-updates-table"), projectsByKey, [
+    populateLinkedFilterOptions("weekly-updates");
+    const weeklyUpdatesFiltered = filterProjectListRows(projectsByKey, weeklyUpdatesFilters, ["Key", "Project"], "weekly-updates-filter-count", "project");
+    renderTable(document.getElementById("weekly-updates-table"), weeklyUpdatesFiltered, [
       ["Key", "Key", (td, raw) => renderKeyCell(td, raw)], ["Project", "Project"],
       ["_slides", "Slides", (td, raw, r) => td.appendChild(slidesLink(r))]
     ], "No projects found.", { key: "weekly-updates" });
 
-    renderTable(document.getElementById("project-plan-table"), projectsByKey, [
+    populateLinkedFilterOptions("project-plan");
+    const projectPlanFiltered = filterProjectListRows(projectsByKey, projectPlanFilters, ["Key", "Project"], "project-plan-filter-count", "project");
+    renderTable(document.getElementById("project-plan-table"), projectPlanFiltered, [
       ["Key", "Key", (td, raw) => renderKeyCell(td, raw)], ["Project", "Project"],
       ["_plan", "Plan", (td, raw, r) => td.appendChild(planLink(r))]
     ], "No projects found.", { key: "project-plan" });
