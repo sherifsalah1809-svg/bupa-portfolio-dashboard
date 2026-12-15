@@ -372,6 +372,18 @@
     const n = toPercentNumber(v);
     return n == null ? "—" : n + "%";
   }
+  // Render a project Key as two stacked lines ("PMO-" / "1395") so every row in the
+  // Key column wraps the same way, instead of short keys staying on one line while
+  // longer ones wrap.
+  function renderKeyCell(td, key) {
+    const k = str(key);
+    td.innerHTML = "";
+    const idx = k.indexOf("-");
+    if (idx === -1) { td.textContent = k; return; }
+    const l1 = document.createElement("div"); l1.textContent = k.slice(0, idx + 1);
+    const l2 = document.createElement("div"); l2.textContent = k.slice(idx + 1);
+    td.appendChild(l1); td.appendChild(l2);
+  }
   function parseDate(v) {
     const s = str(v);
     if (!s) return null;
@@ -1004,7 +1016,7 @@
     const tbody = document.createElement("tbody");
     rows.forEach((row) => {
       const tr = document.createElement("tr");
-      let td = document.createElement("td"); td.textContent = str(row["Key"]); tr.appendChild(td);
+      let td = document.createElement("td"); renderKeyCell(td, row["Key"]); tr.appendChild(td);
       td = document.createElement("td");
       const linkBtn = document.createElement("button");
       linkBtn.className = "link-btn"; linkBtn.textContent = str(row["Project"]);
@@ -1152,7 +1164,7 @@
 
     const attentionRows = portfolio.filter((r) => ["At Risk", "Delayed"].includes(str(r["Status"]))).sort((a, b) => str(a["Key"]).localeCompare(str(b["Key"])));
     renderTable(document.getElementById("attention-table"), attentionRows, [
-      ["Key", "Key"], ["Project", "Project"], ["Business SPOC", "SPOC"],
+      ["Key", "Key", (td, raw) => renderKeyCell(td, raw)], ["Project", "Project"], ["Business SPOC", "SPOC"],
       ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))],
       ["Progress", "Progress", (td, raw) => { td.textContent = formatPercent(raw); }], ["Notes / Next Action", "Next Action"],
       ["_slides", "Slides", (td, raw, r) => td.appendChild(slidesLink(r["Key"]))]
