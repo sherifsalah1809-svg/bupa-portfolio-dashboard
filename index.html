@@ -1,1 +1,1035 @@
-PLACEHOLDER
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="Sherif Salah">
+<title>Bupa PMO System</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --fg: #0B2239; --fg-muted: #4F7088; --bg: #ffffff; --panel: #F3F8FC;
+    --border: #D7E6F0; --ok: #127A4E; --warn: #B6560B; --bad: #C0392B;
+    --accent: #0079C8; --accent-dark: #00507F; --accent-tint: #E7F3FB; --teal: #00A99D;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: var(--bg); color: var(--fg); }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 32px 20px 64px; display: flex; flex-direction: column; gap: 28px; }
+  h1 { font-weight: 600; font-size: 28px; margin: 0; color: var(--accent-dark); }
+  h2 { font-size: 17px; font-weight: 600; margin: 0; }
+  .summary { color: var(--fg-muted); margin: 0; font-size: 15px; }
+  .summary b { color: var(--fg); font-weight: 600; }
+  .meta-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--fg-muted); }
+  .btn { font: inherit; font-size: 13px; color: var(--accent); background: none; border: 1px solid var(--border); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  .btn:hover { background: var(--accent-tint); }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn.primary:hover { background: var(--accent-dark); }
+  .btn.danger { color: var(--bad); border-color: var(--bad); }
+  .btn.danger:hover { background: color-mix(in srgb, var(--bad) 10%, transparent); }
+  .btn.small { font-size: 12px; padding: 3px 9px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--border); }
+  .tab-btn { font: inherit; font-size: 14px; color: var(--fg-muted); background: none; border: none; border-bottom: 2px solid transparent; padding: 10px 14px; cursor: pointer; margin-bottom: -1px; }
+  .tab-btn:hover { color: var(--accent-dark); }
+  .tab-btn.active { color: var(--accent-dark); border-bottom-color: var(--accent); font-weight: 600; }
+  .tab-panel { display: none; flex-direction: column; gap: 28px; }
+  .tab-panel.active { display: flex; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
+  .kpi-card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; gap: 4px; min-height: 64px; }
+  .kpi-card .label { font-size: 12px; color: var(--fg-muted); }
+  .kpi-card .value { font-weight: 600; font-size: 28px; font-variant-numeric: tabular-nums; color: var(--accent-dark); }
+  .kpi-card.ok .value { color: var(--ok); }
+  .kpi-card.warn .value { color: var(--warn); }
+  .section { display: flex; flex-direction: column; gap: 8px; }
+  .section-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .note { font-size: 12px; color: var(--fg-muted); margin: 0; }
+  .chart-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+  .chart-card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; min-height: 200px; position: relative; }
+  .chart-card h3 { font-size: 14px; font-weight: 600; margin: 0 0 10px 0; }
+  .chart-card svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .bar-label, .bar-count { font-size: 12px; fill: var(--fg); }
+  table.dash-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  table.dash-table th, table.dash-table td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  table.dash-table th { font-size: 11.5px; color: var(--fg-muted); font-weight: 600; white-space: nowrap; text-transform: uppercase; letter-spacing: 0.02em; }
+  table.dash-table tbody tr:hover { background: var(--accent-tint); }
+  table.dash-table td.actions { white-space: nowrap; }
+  .status-pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; white-space: nowrap; }
+  .status-pill.ok { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+  .status-pill.warn { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+  .status-pill.bad { background: color-mix(in srgb, var(--bad) 16%, transparent); color: var(--bad); }
+  .status-pill.neutral { background: color-mix(in srgb, var(--fg-muted) 18%, transparent); color: var(--fg-muted); }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+  .table-wrap table.dash-table { border: none; }
+  .table-wrap .dash-table tr:last-child td { border-bottom: none; }
+  .empty-note { font-size: 13px; color: var(--fg-muted); padding: 14px; }
+  .link-btn { color: var(--accent); background: none; border: none; font: inherit; font-size: 13px; cursor: pointer; padding: 0; text-decoration: none; }
+  .link-btn:hover { text-decoration: underline; }
+  .slides-link { color: var(--accent); text-decoration: none; white-space: nowrap; }
+  .slides-link:hover { text-decoration: underline; }
+  footer { font-size: 12px; color: var(--fg-muted); border-top: 1px solid var(--border); padding-top: 16px; }
+  footer a { color: var(--accent); }
+  .err-banner { background: color-mix(in srgb, var(--bad) 12%, transparent); border: 1px solid var(--bad); color: var(--bad); border-radius: 8px; padding: 10px 14px; font-size: 13px; }
+  .warn-banner { background: color-mix(in srgb, var(--warn) 12%, transparent); border: 1px solid var(--warn); color: var(--warn); border-radius: 8px; padding: 10px 14px; font-size: 13px; }
+
+  /* Overlay / modal */
+  .overlay { position: fixed; inset: 0; background: rgba(11,34,57,0.45); display: none; align-items: flex-start; justify-content: center; padding: 40px 16px; overflow-y: auto; z-index: 50; }
+  .overlay.open { display: flex; }
+  .modal { background: #fff; border-radius: 12px; max-width: 640px; width: 100%; padding: 24px; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 10px 40px rgba(11,34,57,0.25); }
+  .modal.wide { max-width: 1000px; }
+  .modal-head { display: flex; justify-content: space-between; align-items: center; }
+  .modal-head h2 { font-size: 18px; }
+  .modal-close { background: none; border: none; font-size: 20px; cursor: pointer; color: var(--fg-muted); line-height: 1; }
+  .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field.full { grid-column: 1 / -1; }
+  .field label { font-size: 12px; color: var(--fg-muted); font-weight: 600; }
+  .field input, .field select, .field textarea { font: inherit; font-size: 13.5px; padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px; background: #fff; color: var(--fg); }
+  .field textarea { min-height: 60px; resize: vertical; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--border); padding-top: 14px; }
+  .detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+  .detail-head h2 { font-size: 20px; }
+  .detail-sub { color: var(--fg-muted); font-size: 13px; }
+  .detail-block { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; font-size: 13.5px; white-space: pre-wrap; }
+
+  /* App header: profile (left) + logo (right), fixed across every tab */
+  .app-header { position: sticky; top: 0; z-index: 60; background: #fff; border-bottom: 1px solid var(--border); }
+  .app-header-inner { max-width: 1200px; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .profile-badge { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .profile-avatar { width: 38px; height: 38px; border-radius: 50%; flex: none; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 14px; overflow: hidden; }
+  .profile-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .profile-text { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+  .profile-name { font-size: 13.5px; font-weight: 600; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .profile-role { font-size: 11.5px; color: var(--fg-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .app-header-logo { height: 34px; width: auto; flex: none; display: block; }
+
+  /* Generic form modal always wins over the detail modal, even when opened from inside it */
+  #form-overlay.open { z-index: 70; }
+
+  /* Projects tab: filter bar + sortable column headers */
+  .filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 2px 0 4px; }
+  .filter-input, .filter-select { font: inherit; font-size: 13px; padding: 6px 9px; border: 1px solid var(--border); border-radius: 6px; background: #fff; color: var(--fg); }
+  .filter-input { flex: 1 1 200px; min-width: 160px; }
+  .filter-select { min-width: 140px; }
+  #projects-filter-count { margin-left: auto; white-space: nowrap; }
+  table.dash-table th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+  table.dash-table th.sortable:hover { color: var(--accent-dark); }
+  table.dash-table th.sortable .sort-arrow { font-size: 10px; margin-left: 3px; color: var(--accent); }
+</style>
+</head>
+<body>
+<header class="app-header">
+  <div class="app-header-inner">
+    <div class="profile-badge">
+      <div class="profile-avatar" id="profile-avatar">SS</div>
+      <div class="profile-text">
+        <span class="profile-name">Sherif Salah</span>
+        <span class="profile-role">PMO Consultant — Bupa Arabia</span>
+      </div>
+    </div>
+    <img class="app-header-logo" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEgAAABJCAMAAACpb5DQAAABUWlDQ1BJQ0MgUHJvZmlsZQAAeJx9kL9LAmEcxj+nhWA2RA0NDTdFwxWiQS0NahBFw2EFatN5/gS1l7uLENr6B4T+gwqa25IGGxsagqgpamtqKmgpeePuDI2oZ3k/PO/Dw5cHApOGELUhoN5wrPRKUs1kc2roGQUFT4Zpi4Sur7v8/f7U+72fvZ11u37//6twoWibwCcQNYXlgKIB+p4jXN4HJqxMNgdKy+Wyzycu530+9zKb6RQo14BqVowCKC+Alh/wywNcr+2avRvc6yPFxtaG2wNMsUwVG0ENgyYqOvE/8vNePsUOgiYWVcpUcFBJILyGIiqrNDCZQ0MlRpQYMXfn3n53vf20vnfwBEsdKeVF31vrwNkChNt9b2YRxkbgqi0My/CsIBAoleD1FEazMH4D4W27FI/510eSMPwo5ds0hA6h25Ly40jK7jEEH+Cy8QUDp2ITOrol5gAAAGBQTFRFNHvO/f7+a5zaS4jTdKLc4+z41uP0r8nqk7fkyNrxWpLWg63gPYDQIm3Ju9LuHWrIgKvfn8Dnf6vgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAcUIN+AAAACB0Uk5T/////////////////////////wAAAAAAAAAAAAAAAACM/EEjAAAC3UlEQVR42u1Yi27rIAyNeT+Tbf//sdc2kIQ2K9uIdKVplpqqEA7YPj5GXeAmW343kBNqzoQrQGJb5mwTFWhJUzhp2YFmrQMK4R4gCSBvAQpg7jmRAn8PkAN7D5AFd55SkSMmo3VdEmRUA6AVujc0jypmv+uWmAGQ6ehUcog4UUQ4b/EB62sgqbvsM1BB27pDOHgfAPU04sUOnUoPUxbiN4BSyaFvDNNHLXpQQyCVD8841rhoY9f82eUwzBrEUEw4zSG1oKMQwYIPopoHPaw1c9Y7+zxUTQyrPynbzNW30xv9AvDHjBzLCFvOT+pHachXMy+B4nraMgjkkiI/08PMGMic68Gd4tXPjIHEOQjBGmNsuJgZA92h2b8AyLprIIqsMd59tZeoU9l1QK0evtoD3MmVh74WpJTuwtP9jPJ8Wg+HNF01SDqw1TSEz4wfhNYcjYhn9kL7XVAOil40SEeuFeWnpyZfDe9NxYunaLords4/NUjAWGvCKYejZ8JBycJE7wp+y7YQ2WugWligFWlrUdgCmegrreAyR6b6g+3ryMtjg8RgY/NJpW3Qs6os4ekmpG9lLQ4d3eWqQWoItJVcIqwbb5rQIcNJSC18hO2XQ3b7Bsn0whOhl2bJqLN2IzJkklyX8WfmiIdKR7ccrbDvIsZTsHENxd1Sdjd6stZyDFdHpJW1vync+xqo8FqVjgIOm1HG0NJaS33tnVKvWlwIxF8BUaDJ6oSSTGPyV4g6KEXYyc2BtnsRjKo/fXodVMQht3fdEZA0Xn5WsbHcDWb1yFPy1CSQt5QaXm5ngJAHIeDdIGEREe+t+hkQMhYJxU7JconChHwfCK8mgLpUCiVRjSCFbR4AJW8ejORJbRF2EaTruUb9eQ0kny81hnuDqfxGemP6yu3nNY+erCXJVRKwoC4kPj/jkWziVhbn2U5rW/OaBdp71yzQrtrTlwgh/+5Hf0B/QP8BCPSs3fln3T9EnBadaqq5CgAAAABJRU5ErkJggg==" alt="Bupa">
+  </div>
+</header>
+<div class="wrap">
+  <h1>Bupa PMO System</h1>
+  <div class="meta-row">
+    <span id="last-refreshed">—</span>
+    <div style="display:flex; gap:8px;">
+      <button class="btn" id="refresh-btn">Refresh now</button>
+    </div>
+  </div>
+  <div id="error-slot"></div>
+  <div id="config-slot"></div>
+
+  <div class="tabs" role="tablist">
+    <button class="tab-btn active" data-tab="overview" role="tab">Overview</button>
+    <button class="tab-btn" data-tab="projects" role="tab">Projects</button>
+    <button class="tab-btn" data-tab="milestones" role="tab">Milestones</button>
+    <button class="tab-btn" data-tab="raid" role="tab">RAID Log</button>
+    <button class="tab-btn" data-tab="weekly" role="tab">Weekly Activities</button>
+    <button class="tab-btn" data-tab="stakeholders" role="tab">Stakeholders</button>
+  </div>
+
+  <section id="tab-overview" class="tab-panel active">
+    <p class="summary" id="summary">Loading…</p>
+    <div class="kpi-grid" id="kpis">
+      <div class="kpi-card" id="kpi-total"><span class="label">Total Projects</span><span class="value">—</span></div>
+      <div class="kpi-card ok" id="kpi-ontrack"><span class="label">On-Track</span><span class="value">—</span></div>
+      <div class="kpi-card warn" id="kpi-attention"><span class="label">At Risk / Delayed</span><span class="value">—</span></div>
+      <div class="kpi-card" id="kpi-notstarted"><span class="label">Not Started</span><span class="value">—</span></div>
+      <div class="kpi-card ok" id="kpi-completed"><span class="label">Completed</span><span class="value">—</span></div>
+    </div>
+    <div class="chart-row">
+      <div class="chart-card" id="chart-status"><h3>Projects by Status</h3><div class="chart-target"></div></div>
+      <div class="chart-card" id="chart-function"><h3>Projects by Function</h3><div class="chart-target"></div></div>
+    </div>
+    <div class="section">
+      <h2>Needs Attention — At Risk &amp; Delayed Projects</h2>
+      <p class="note">Filtered to Status = At Risk or Delayed. Includes a link to the shared weekly Slides deck.</p>
+      <div class="table-wrap" id="attention-table"></div>
+    </div>
+  </section>
+
+  <section id="tab-projects" class="tab-panel">
+    <div class="section">
+      <div class="section-head">
+        <h2>All Projects</h2>
+        <button class="btn primary" id="add-project-btn">+ Add Project</button>
+      </div>
+      <p class="note">Click a project name to open its Overview, Impacted Systems, Milestones, RAID Log and Weekly Activities. Click a column header to sort.</p>
+      <div class="filter-bar" id="projects-filter-bar">
+        <input type="text" id="projects-search" class="filter-input" placeholder="Search projects…">
+        <select id="projects-filter-function" class="filter-select"><option value="">All Functions</option></select>
+        <select id="projects-filter-status" class="filter-select"><option value="">All Statuses</option></select>
+        <select id="projects-filter-spoc" class="filter-select"><option value="">All SPOCs</option></select>
+        <button class="btn small" id="projects-filter-clear">Clear filters</button>
+        <span class="note" id="projects-filter-count"></span>
+      </div>
+      <div class="table-wrap" id="portfolio-table"></div>
+    </div>
+  </section>
+
+  <section id="tab-milestones" class="tab-panel">
+    <div class="section">
+      <div class="section-head">
+        <h2>All Milestones</h2>
+        <button class="btn primary" id="add-milestone-all-btn">+ Add Milestone</button>
+      </div>
+      <p class="note">Pick the project from the dropdown when adding. You can also manage a single project's milestones from its detail view under the Projects tab.</p>
+      <div class="table-wrap" id="milestones-all-table"></div>
+    </div>
+  </section>
+
+  <section id="tab-raid" class="tab-panel">
+    <div class="section">
+      <div class="section-head">
+        <h2>RAID Log</h2>
+        <button class="btn primary" id="add-raid-all-btn">+ Add RAID Item</button>
+      </div>
+      <p class="note">Pick the project from the dropdown when adding. You can also manage a single project's RAID items from its detail view under the Projects tab.</p>
+      <div class="table-wrap" id="raid-all-table"></div>
+    </div>
+  </section>
+
+  <section id="tab-weekly" class="tab-panel">
+    <div class="section">
+      <div class="section-head">
+        <h2>Weekly Activities</h2>
+        <button class="btn primary" id="add-weekly-all-btn">+ Add Activity</button>
+      </div>
+      <p class="note">Pick the project from the dropdown when adding. You can also manage a single project's weekly activities from its detail view under the Projects tab.</p>
+      <div class="table-wrap" id="weekly-table"></div>
+    </div>
+  </section>
+
+  <section id="tab-stakeholders" class="tab-panel">
+    <div class="section">
+      <h2>Stakeholders</h2>
+      <div class="table-wrap" id="stakeholders-table"></div>
+    </div>
+  </section>
+
+  <footer>
+    Data source: <a href="https://docs.google.com/spreadsheets/d/191tPXPnqbZzw-CkPeEttvdj17Jltnv38PKmFFMkg2NU/edit" target="_blank" rel="noopener">Bupa Project Portfolio Tracker</a> (Google Sheets). Reads and writes go through a Google Apps Script Web App bound to that sheet. Every project links to the shared weekly status Slides deck (same deck for every project — find your project's slide inside it).
+  </footer>
+</div>
+
+<!-- Generic form modal -->
+<div class="overlay" id="form-overlay">
+  <div class="modal" id="form-modal">
+    <div class="modal-head">
+      <h2 id="form-title">Form</h2>
+      <button class="modal-close" id="form-close">&times;</button>
+    </div>
+    <div class="form-grid" id="form-fields"></div>
+    <div class="modal-actions">
+      <button class="btn" id="form-cancel">Cancel</button>
+      <button class="btn primary" id="form-save">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Project detail modal -->
+<div class="overlay" id="detail-overlay">
+  <div class="modal wide" id="detail-modal">
+    <div class="detail-head">
+      <div>
+        <h2 id="detail-title">Project</h2>
+        <div class="detail-sub" id="detail-sub"></div>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn" id="detail-edit-btn">Edit Project</button>
+        <button class="btn danger" id="detail-delete-btn">Delete Project</button>
+        <button class="modal-close" id="detail-close">&times;</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>Overview</h2>
+      <div class="detail-block" id="detail-overview">—</div>
+    </div>
+    <div class="section">
+      <h2>Impacted Systems</h2>
+      <div class="detail-block" id="detail-impacted">—</div>
+    </div>
+
+    <div class="section">
+      <div class="section-head"><h2>Milestones</h2><button class="btn small primary" id="add-milestone-btn">+ Add Milestone</button></div>
+      <div class="table-wrap" id="detail-milestones-table"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-head"><h2>RAID Log</h2><button class="btn small primary" id="add-raid-btn">+ Add RAID Item</button></div>
+      <div class="table-wrap" id="detail-raid-table"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-head"><h2>Weekly Activities</h2><button class="btn small primary" id="add-weekly-btn">+ Add Activity</button></div>
+      <div class="table-wrap" id="detail-weekly-table"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  // ======== CONFIGURATION ========
+  // Apps Script Web App /exec URL — deployed, live CRUD enabled.
+  const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzzC8j11at_l6ObDdYIBSoGOdA0_JgSsAuGuqDpT_BKs-G7QUurWV6e5qce3RSbq06I1A/exec";
+  const SHEET_ID = "191tPXPnqbZzw-CkPeEttvdj17Jltnv38PKmFFMkg2NU";
+  const STATUS_ORDER = ["Not Started", "On-Track", "At Risk", "Delayed", "Completed"];
+  const COLORS = ["#0079C8", "#00A99D", "#5FA8D3", "#F2A541", "#7B6FA0", "#4F7088", "#8BC6E0"];
+  const SLIDES_URL = "https://1drv.ms/p/c/e766498daae38a6d/IQBVbcpWGlo4Q73bRTGNa1PQAcw7JvTfmc9BxvYR0DMYVy0?e=wKQ60S";
+  const DECK_LINKS = {
+    "PMO-1395": "https://1drv.ms/p/c/e766498daae38a6d/IQA7q0RN47LNSKKvKruPs7E4AYpcXn2CdjeuAUoV1zaAA74?e=RQYMFj",
+    "PMO-1396": "https://1drv.ms/p/c/e766498daae38a6d/IQAokXc93lulCp324ocMPZZ1AcDcaVt1mc2Mx2pTCG-2N4c?e=tVMCC1",
+    "PMO-1398": "https://1drv.ms/p/c/e766498daae38a6d/IQD9-H4S_P2_T5opJRVg_EOyASJa7bdHFD3MJjfAG6g8kvQ?e=utAJ52",
+    "PMO-1399": "https://1drv.ms/p/c/e766498daae38a6d/IQCCdn7FzRkzRpmENIVQ8iGjAU9GCrPEQuTzbqPRQrAmLE4?e=zDtA18",
+    "PMO-1855": "https://1drv.ms/p/c/e766498daae38a6d/IQD_d5PRGFUXSKa68Kp-mpKtAXoDifVMrn4_tbvBJICeie4?e=7R5LQ7",
+    "PMO-269": "https://1drv.ms/p/c/e766498daae38a6d/IQCn1P8S0CASRZRaTB383ULMATH3jYT32bKCnCX8NQgUkYM?e=GOhrYe",
+    "PMO-270": "https://1drv.ms/p/c/e766498daae38a6d/IQDg-1ic1PhnTr5L8WPoU1t8Abam8OY_2z3pDNnDShlc6LM?e=tO3JKD",
+    "PMO-275": "https://1drv.ms/p/c/e766498daae38a6d/IQBqRxxj5sLXR5gC9izjolnmAaXUby2x-8aaVWFfwTyl8tU?e=TJ8UIB",
+    "PMO-276": "https://1drv.ms/p/c/e766498daae38a6d/IQBi_974lEusQod7bYVO50BzAVVRs_cJfQZJjiSP0K5r93c?e=ZXU68A",
+    "PMO-2776": "https://1drv.ms/p/c/e766498daae38a6d/IQAlRKMQ4j60S6AreLWTldAoARcvk1E7p7NZKjr8XWPC_As?e=2wcrdj",
+    "PMO-287": "https://1drv.ms/p/c/e766498daae38a6d/IQCOrcHWoXh3SJXI2S3KKyPiAZWMm6GocIqtVCEGSn_0xpk?e=gqfAyL",
+    "PMO-288": "https://1drv.ms/p/c/e766498daae38a6d/IQAkDGXXbCFiSp3H4RwxyhF1AZzYwsiTvf00RicokT47ITE?e=Yd4Hry",
+    "PMO-289": "https://1drv.ms/p/c/e766498daae38a6d/IQBp22xM5cYrQZY6fVEKYLb2AYwJPLOCpm_SB-oWnBmj1Sw?e=OOtNz9",
+    "PMO-3483": "https://1drv.ms/p/c/e766498daae38a6d/IQD46_ZRM_0HQIVd1KYd6-3zATKzcaJwXnaWGbeBIXv-_6w?e=SmbGff",
+    "PMO-3484": "https://1drv.ms/p/c/e766498daae38a6d/IQBCNkKYPYsRQoOrfN0g0qngAZZkNEJbvKAB3UKXbdP8wyY?e=I0gReP",
+    "PMO-3485": "https://1drv.ms/p/c/e766498daae38a6d/IQBFrxOC1wc4T5Y7AvrReRuHAViAXi4iNUDy2LGjPXMqDXU?e=bEJzt2",
+    "PMO-3486": "https://1drv.ms/p/c/e766498daae38a6d/IQDJ3S3VmBgJSZs-Tc_V20t8AXz6yfvNZJBKWXu6O4Easc4?e=yKtlfh",
+    "PMO-3487": "https://1drv.ms/p/c/e766498daae38a6d/IQCftDd9O_1FSa_g6CMBWePSARw7swopWHYjodawttVEoAU?e=0C9SDq",
+    "PMO-3488": "https://1drv.ms/p/c/e766498daae38a6d/IQBS6fvEIFu4SaaBTiXtrG2QAXK8iqdxyAqgC-e0Rdcd0nI?e=WUwkn2",
+    "PMO-3489": "https://1drv.ms/p/c/e766498daae38a6d/IQC_In55fXx9Q7HuOa5G_ZkYAevZSi9wrOWelHJdF0gi5pM?e=AyujTC",
+    "PMO-3490": "https://1drv.ms/p/c/e766498daae38a6d/IQBch6WH-HYOR7BLAmMM8rtxAewpxWm3Z_Iu_9EkoboZ_OA?e=hz782q",
+    "PMO-3491": "https://1drv.ms/p/c/e766498daae38a6d/IQAnmdv3yo6yTIHkKPT7LqF0ATy0eH2JK2esetlTd95M35U?e=7D8OSC",
+    "PMO-439": "https://1drv.ms/p/c/e766498daae38a6d/IQCsk7ERWbNgR5DFSaGt0Dg5AY9bWRWgzgD5Oyn-vUCdd80?e=ztMgj4"
+  };
+
+  let DATA = { Portfolio: [], Milestones: [], "RAID Log": [], "Weekly Activities": [], Stakeholders: [] };
+  const READ_ONLY = !APPS_SCRIPT_URL;
+
+  // ======== helpers ========
+  function str(v) { return v == null ? "" : String(v).trim(); }
+  function parseDate(v) {
+    const s = str(v);
+    if (!s) return null;
+    const d = new Date(s.length <= 10 ? s + "T00:00:00Z" : s);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  function statusClass(s) {
+    if (s === "On-Track" || s === "Completed") return "ok";
+    if (s === "At Risk" || s === "In Progress") return "warn";
+    if (s === "Delayed") return "bad";
+    return "neutral";
+  }
+  function pill(s) {
+    const span = document.createElement("span");
+    span.className = "status-pill " + statusClass(s);
+    span.textContent = s || "—";
+    return span;
+  }
+  function slidesLink(key) {
+    const a = document.createElement("a");
+    a.href = (key && DECK_LINKS[str(key)]) || SLIDES_URL; a.target = "_blank"; a.rel = "noopener"; a.className = "slides-link";
+    a.textContent = "Open deck";
+    return a;
+  }
+  function csvUrl(sheetName) {
+    return "https://docs.google.com/spreadsheets/d/" + SHEET_ID + "/gviz/tq?tqx=out:csv&sheet=" + encodeURIComponent(sheetName);
+  }
+  function projectKeyOptions() {
+    return DATA.Portfolio.slice()
+      .sort((a, b) => str(a["Key"]).localeCompare(str(b["Key"])))
+      .map((p) => ({ value: p["Key"], label: p["Key"] + " — " + str(p["Project"]) }));
+  }
+  function projectLabel(key) {
+    const p = DATA.Portfolio.find((r) => str(r["Key"]) === String(key));
+    return p ? (p["Key"] + " — " + str(p["Project"])) : str(key);
+  }
+
+  // ======== API ========
+  const API_TIMEOUT_MS = 30000;
+  async function fetchWithTimeout(url, options, timeoutMs) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs || API_TIMEOUT_MS);
+    try {
+      return await fetch(url, Object.assign({}, options, { signal: controller.signal }));
+    } catch (err) {
+      if (err && err.name === "AbortError") {
+        throw new Error("The request timed out after " + Math.round((timeoutMs || API_TIMEOUT_MS) / 1000) + "s. The spreadsheet backend (Google Apps Script) can be slow to wake up — please try again.");
+      }
+      throw new Error("Network error reaching the backend — check your connection and try again.");
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  async function apiLoadAll() {
+    if (READ_ONLY) {
+      const [portfolio, milestones, raid, stakeholders, weekly] = await Promise.all([
+        d3.csv(csvUrl("Portfolio"), d3.autoType), d3.csv(csvUrl("Milestones"), d3.autoType),
+        d3.csv(csvUrl("RAID Log"), d3.autoType), d3.csv(csvUrl("Stakeholders"), d3.autoType),
+        d3.csv(csvUrl("Weekly Activities"), d3.autoType)
+      ]);
+      return { Portfolio: portfolio, Milestones: milestones, "RAID Log": raid, "Weekly Activities": weekly, Stakeholders: stakeholders };
+    }
+    const res = await fetchWithTimeout(APPS_SCRIPT_URL + "?action=list&sheet=all");
+    const json = await res.json();
+    if (!json.ok) throw new Error(json.error || "Failed to load data");
+    return json.data;
+  }
+
+  async function apiCreate(sheet, fields, projectKey) {
+    if (READ_ONLY) throw new Error("Editing isn't enabled yet — the Apps Script URL hasn't been configured.");
+    const res = await fetchWithTimeout(APPS_SCRIPT_URL, { method: "POST", body: JSON.stringify({ action: "create", sheet, fields, projectKey }) });
+    const json = await res.json();
+    if (!json.ok) throw new Error(json.error || "Create failed");
+    return json.id;
+  }
+  async function apiUpdate(sheet, id, fields) {
+    if (READ_ONLY) throw new Error("Editing isn't enabled yet — the Apps Script URL hasn't been configured.");
+    const res = await fetchWithTimeout(APPS_SCRIPT_URL, { method: "POST", body: JSON.stringify({ action: "update", sheet, id, fields }) });
+    const json = await res.json();
+    if (!json.ok) throw new Error(json.error || "Update failed");
+  }
+  async function apiDelete(sheet, id, cascade) {
+    if (READ_ONLY) throw new Error("Editing isn't enabled yet — the Apps Script URL hasn't been configured.");
+    const res = await fetchWithTimeout(APPS_SCRIPT_URL, { method: "POST", body: JSON.stringify({ action: "delete", sheet, id, cascade: !!cascade }) });
+    const json = await res.json();
+    if (!json.ok) throw new Error(json.error || "Delete failed");
+  }
+
+  // ======== table rendering ========
+  function renderTable(el, rows, columns, emptyText) {
+    el.innerHTML = "";
+    if (!rows || !rows.length) {
+      const p = document.createElement("p");
+      p.className = "empty-note";
+      p.textContent = emptyText || "No rows.";
+      el.appendChild(p);
+      return;
+    }
+    const table = document.createElement("table");
+    table.className = "dash-table";
+    const thead = document.createElement("thead");
+    const htr = document.createElement("tr");
+    columns.forEach(([, label]) => {
+      const th = document.createElement("th");
+      th.textContent = label;
+      htr.appendChild(th);
+    });
+    thead.appendChild(htr);
+    table.appendChild(thead);
+    const tbody = document.createElement("tbody");
+    rows.forEach((r) => {
+      const tr = document.createElement("tr");
+      columns.forEach(([field, , render]) => {
+        const td = document.createElement("td");
+        if (render) render(td, field === "_virtual" ? null : r[field], r);
+        else td.textContent = str(r[field]);
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    el.appendChild(table);
+  }
+
+  function barChart(container, data, labelField, valueField) {
+    container.innerHTML = "";
+    const target = document.createElement("div");
+    container.appendChild(target);
+    const svg = d3.select(target).append("svg");
+    const width = container.clientWidth || 280;
+    const rowH = 28;
+    const height = Math.max(1, data.length) * rowH + 10;
+    svg.attr("viewBox", "0 0 " + width + " " + height).attr("height", height);
+    if (!data.length) return;
+    const maxVal = Math.max(1, d3.max(data, (d) => +d[valueField]));
+    const labelW = Math.min(120, width * 0.35);
+    const barAreaW = Math.max(40, width - labelW - 48);
+    const x = d3.scaleLinear().domain([0, maxVal]).range([0, barAreaW]);
+    const rows = svg.selectAll("g.row").data(data).join("g")
+      .attr("class", "row")
+      .attr("transform", (d, i) => "translate(0," + (i * rowH + 4) + ")");
+    rows.append("text").attr("class", "bar-label").attr("x", 0).attr("y", rowH / 2).attr("dy", "0.32em").text((d) => d[labelField]);
+    rows.append("rect").attr("x", labelW).attr("y", 2).attr("height", rowH - 10).attr("rx", 3)
+      .attr("width", (d) => x(+d[valueField]))
+      .style("fill", (d, i) => COLORS[i % COLORS.length]);
+    rows.append("text").attr("class", "bar-count").attr("x", (d) => labelW + x(+d[valueField]) + 6).attr("y", rowH / 2).attr("dy", "0.32em").text((d) => d[valueField]);
+  }
+
+  // ======== tabs ========
+  const tabButtons = Array.from(document.querySelectorAll(".tab-btn"));
+  const panels = {};
+  document.querySelectorAll(".tab-panel").forEach((el) => { panels[el.id.replace("tab-", "")] = el; });
+  function showTab(name) {
+    if (!panels[name]) name = "overview";
+    tabButtons.forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+    Object.entries(panels).forEach(([k, el]) => el.classList.toggle("active", k === name));
+    history.replaceState(null, "", "#" + name);
+  }
+  tabButtons.forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+
+  // ======== generic form modal ========
+  const formOverlay = document.getElementById("form-overlay");
+  const formFieldsEl = document.getElementById("form-fields");
+  const formTitleEl = document.getElementById("form-title");
+  let formSchema = null;
+  let formOnSave = null;
+
+  function openForm(title, schema, values, onSave) {
+    formTitleEl.textContent = title;
+    formSchema = schema;
+    formOnSave = onSave;
+    formFieldsEl.innerHTML = "";
+    schema.forEach((f) => {
+      const wrap = document.createElement("div");
+      wrap.className = "field" + (f.full ? " full" : "");
+      const label = document.createElement("label");
+      label.textContent = f.label + (f.required ? " *" : "");
+      wrap.appendChild(label);
+      let input;
+      if (f.type === "textarea") {
+        input = document.createElement("textarea");
+      } else if (f.type === "select") {
+        input = document.createElement("select");
+        const opts = f.optionsFn ? f.optionsFn() : (f.options || []);
+        if (f.placeholder) {
+          const ph = document.createElement("option");
+          ph.value = ""; ph.textContent = f.placeholder;
+          input.appendChild(ph);
+        }
+        opts.forEach((o) => {
+          const opt = document.createElement("option");
+          if (o && typeof o === "object") { opt.value = o.value; opt.textContent = o.label; }
+          else { opt.value = o; opt.textContent = o; }
+          input.appendChild(opt);
+        });
+      } else {
+        input = document.createElement("input");
+        input.type = f.type === "date" ? "date" : "text";
+      }
+      input.dataset.key = f.key;
+      input.value = values && values[f.key] != null ? values[f.key] : "";
+      if (f.readonly) input.setAttribute("readonly", "readonly");
+      wrap.appendChild(input);
+      formFieldsEl.appendChild(wrap);
+    });
+    formOverlay.classList.add("open");
+  }
+  function closeForm() { formOverlay.classList.remove("open"); }
+  document.getElementById("form-close").addEventListener("click", closeForm);
+  document.getElementById("form-cancel").addEventListener("click", closeForm);
+  document.getElementById("form-save").addEventListener("click", async () => {
+    const saveBtn = document.getElementById("form-save");
+    if (saveBtn.disabled) return; // guard against double-submit while a save is already in flight
+    const values = {};
+    Array.from(formFieldsEl.querySelectorAll("[data-key]")).forEach((input) => { values[input.dataset.key] = input.value; });
+    const missing = formSchema.filter((f) => f.required && !str(values[f.key]));
+    if (missing.length) { alert("Please fill in: " + missing.map((f) => f.label).join(", ")); return; }
+    const originalLabel = saveBtn.textContent;
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Saving…";
+    try {
+      await formOnSave(values);
+      closeForm();
+    } catch (err) {
+      alert(err.message || String(err));
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = originalLabel;
+    }
+  });
+
+  // ======== field schemas ========
+  const PROJECT_FIELDS = [
+    { key: "Project", label: "Project Name", required: true, full: true },
+    { key: "Business SPOC", label: "Business SPOC" },
+    { key: "Function", label: "Function" },
+    { key: "Quarter", label: "Quarter" },
+    { key: "Year", label: "Year" },
+    { key: "Progress", label: "Progress (e.g. 20%)" },
+    { key: "Status", label: "Status", type: "select", options: STATUS_ORDER },
+    { key: "Impacted Systems", label: "Impacted Systems", full: true },
+    { key: "Epic", label: "Epic / Module" },
+    { key: "Overview", label: "Overview", type: "textarea", full: true },
+    { key: "Notes / Next Action", label: "Notes / Next Action", type: "textarea", full: true }
+  ];
+  const PROJECT_KEY_FIELD = { key: "Project Key", label: "Project", type: "select", required: true, full: true, optionsFn: projectKeyOptions, placeholder: "Select a project…" };
+  const MILESTONE_FIELDS = [
+    PROJECT_KEY_FIELD,
+    { key: "Milestone / Phase", label: "Milestone / Phase", required: true, full: true },
+    { key: "Planned Start", label: "Planned Start", type: "date" },
+    { key: "Planned End", label: "Planned End", type: "date" },
+    { key: "Actual Start", label: "Actual Start", type: "date" },
+    { key: "Actual End", label: "Actual End", type: "date" },
+    { key: "Progress", label: "Progress (e.g. 20%)" },
+    { key: "Status", label: "Status", type: "select", options: ["Not Started", "In Progress", "On-Track", "At Risk", "Delayed", "Completed"] },
+    { key: "Owner", label: "Owner" },
+    { key: "Notes", label: "Notes", type: "textarea", full: true }
+  ];
+  const RAID_FIELDS = [
+    PROJECT_KEY_FIELD,
+    { key: "Type", label: "Type", type: "select", options: ["Risk", "Action", "Issue", "Decision"] },
+    { key: "Description", label: "Description", type: "textarea", required: true, full: true },
+    { key: "Likelihood", label: "Likelihood", type: "select", options: ["Low", "Medium", "High"] },
+    { key: "Mitigation / Action", label: "Mitigation / Action", type: "textarea", full: true },
+    { key: "Owner", label: "Owner" },
+    { key: "Status", label: "Status", type: "select", options: ["Open", "Closed"] },
+    { key: "Raised", label: "Raised", type: "date" },
+    { key: "Due", label: "Due", type: "date" },
+    { key: "Notes", label: "Notes", type: "textarea", full: true }
+  ];
+  const WEEKLY_FIELDS = [
+    PROJECT_KEY_FIELD,
+    { key: "Activity", label: "Activity", type: "textarea", required: true, full: true },
+    { key: "Type", label: "Type", type: "select", options: ["Last Week", "Upcoming Week"] },
+    { key: "Owner", label: "Owner" },
+    { key: "Date", label: "Date", type: "date" },
+    { key: "Status", label: "Status", type: "select", options: ["Planned", "In Progress", "Partial Completed", "Completed"] },
+    { key: "Notes", label: "Notes", type: "textarea", full: true }
+  ];
+
+  // ======== project detail modal ========
+  const detailOverlay = document.getElementById("detail-overlay");
+  let currentProjectKey = null;
+
+  function closeDetail() { detailOverlay.classList.remove("open"); currentProjectKey = null; }
+  document.getElementById("detail-close").addEventListener("click", closeDetail);
+
+  function openDetail(key) {
+    currentProjectKey = key;
+    renderDetail();
+    detailOverlay.classList.add("open");
+  }
+
+  function renderDetail() {
+    const p = DATA.Portfolio.find((r) => str(r["Key"]) === String(currentProjectKey));
+    if (!p) { closeDetail(); return; }
+    document.getElementById("detail-title").textContent = p["Key"] + " — " + str(p["Project"]);
+    document.getElementById("detail-sub").textContent = [str(p["Function"]), str(p["Business SPOC"]), str(p["Status"])].filter(Boolean).join(" · ");
+    document.getElementById("detail-overview").textContent = str(p["Overview"]) || "No overview written yet.";
+    document.getElementById("detail-impacted").textContent = str(p["Impacted Systems"]) || "None listed.";
+
+    const ms = DATA.Milestones.filter((r) => str(r["Project Key"]) === String(currentProjectKey))
+      .sort((a, b) => { const da = parseDate(a["Planned Start"]), db = parseDate(b["Planned Start"]); if (!da && !db) return 0; if (!da) return 1; if (!db) return -1; return da - db; });
+    renderTable(document.getElementById("detail-milestones-table"), ms, [
+      ["Milestone / Phase", "Milestone"], ["Planned Start", "Start"], ["Planned End", "End"],
+      ["Progress", "Progress"], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))], ["Owner", "Owner"],
+      ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editMilestone(row), () => deleteMilestone(row)))]
+    ], "No milestones yet.");
+
+    const raid = DATA["RAID Log"].filter((r) => str(r["Project Key"]) === String(currentProjectKey))
+      .sort((a, b) => str(a["Status"]).localeCompare(str(b["Status"])));
+    renderTable(document.getElementById("detail-raid-table"), raid, [
+      ["Type", "Type"], ["Description", "Description"], ["Likelihood", "Likelihood"], ["Owner", "Owner"],
+      ["Due", "Due"], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))],
+      ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editRaid(row), () => deleteRaid(row)))]
+    ], "No RAID items yet.");
+
+    const wk = DATA["Weekly Activities"].filter((r) => str(r["Project Key"]) === String(currentProjectKey))
+      .sort((a, b) => { const da = parseDate(a["Date"]), db = parseDate(b["Date"]); if (!da && !db) return 0; if (!da) return 1; if (!db) return -1; return db - da; });
+    renderTable(document.getElementById("detail-weekly-table"), wk, [
+      ["Activity", "Activity"], ["Type", "Type"], ["Owner", "Owner"], ["Date", "Date"],
+      ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))],
+      ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editWeekly(row), () => deleteWeekly(row)))]
+    ], "No weekly activities yet.");
+  }
+
+  function rowActions(onEdit, onDelete) {
+    const wrap = document.createElement("div");
+    wrap.style.display = "flex"; wrap.style.gap = "6px";
+    const editBtn = document.createElement("button");
+    editBtn.className = "btn small"; editBtn.textContent = "Edit"; editBtn.onclick = onEdit;
+    const delBtn = document.createElement("button");
+    delBtn.className = "btn small danger"; delBtn.textContent = "Delete"; delBtn.onclick = onDelete;
+    wrap.appendChild(editBtn); wrap.appendChild(delBtn);
+    return wrap;
+  }
+
+  // --- Milestones CRUD ---
+  document.getElementById("add-milestone-btn").addEventListener("click", () => {
+    openForm("Add Milestone", MILESTONE_FIELDS, { "Project Key": currentProjectKey }, async (values) => {
+      const pk = values["Project Key"];
+      await apiCreate("Milestones", values, pk);
+      await reloadAndRerender();
+    });
+  });
+  document.getElementById("add-milestone-all-btn").addEventListener("click", () => {
+    openForm("Add Milestone", MILESTONE_FIELDS, {}, async (values) => {
+      const pk = values["Project Key"];
+      await apiCreate("Milestones", values, pk);
+      await reloadAndRerender();
+    });
+  });
+  function editMilestone(row) {
+    openForm("Edit Milestone (" + projectLabel(row["Project Key"]) + ")", MILESTONE_FIELDS, row, async (values) => {
+      await apiUpdate("Milestones", row["Row ID"], values);
+      await reloadAndRerender();
+    });
+  }
+  async function deleteMilestone(row) {
+    if (!confirm("Delete milestone \"" + str(row["Milestone / Phase"]) + "\"?")) return;
+    try { await apiDelete("Milestones", row["Row ID"]); await reloadAndRerender(); } catch (err) { alert(err.message); }
+  }
+
+  // --- RAID CRUD ---
+  document.getElementById("add-raid-btn").addEventListener("click", () => {
+    openForm("Add RAID Item", RAID_FIELDS, { "Project Key": currentProjectKey }, async (values) => {
+      const pk = values["Project Key"];
+      await apiCreate("RAID Log", values, pk);
+      await reloadAndRerender();
+    });
+  });
+  document.getElementById("add-raid-all-btn").addEventListener("click", () => {
+    openForm("Add RAID Item", RAID_FIELDS, {}, async (values) => {
+      const pk = values["Project Key"];
+      await apiCreate("RAID Log", values, pk);
+      await reloadAndRerender();
+    });
+  });
+  function editRaid(row) {
+    openForm("Edit RAID Item (" + projectLabel(row["Project Key"]) + ")", RAID_FIELDS, row, async (values) => {
+      await apiUpdate("RAID Log", row["Row ID"], values);
+      await reloadAndRerender();
+    });
+  }
+  async function deleteRaid(row) {
+    if (!confirm("Delete this RAID item?")) return;
+    try { await apiDelete("RAID Log", row["Row ID"]); await reloadAndRerender(); } catch (err) { alert(err.message); }
+  }
+
+  // --- Weekly CRUD ---
+  document.getElementById("add-weekly-btn").addEventListener("click", () => {
+    openForm("Add Weekly Activity", WEEKLY_FIELDS, { "Project Key": currentProjectKey }, async (values) => {
+      const pk = values["Project Key"];
+      await apiCreate("Weekly Activities", values, pk);
+      await reloadAndRerender();
+    });
+  });
+  document.getElementById("add-weekly-all-btn").addEventListener("click", () => {
+    openForm("Add Weekly Activity", WEEKLY_FIELDS, {}, async (values) => {
+      const pk = values["Project Key"];
+      await apiCreate("Weekly Activities", values, pk);
+      await reloadAndRerender();
+    });
+  });
+  function editWeekly(row) {
+    openForm("Edit Weekly Activity (" + projectLabel(row["Project Key"]) + ")", WEEKLY_FIELDS, row, async (values) => {
+      await apiUpdate("Weekly Activities", row["Row ID"], values);
+      await reloadAndRerender();
+    });
+  }
+  async function deleteWeekly(row) {
+    if (!confirm("Delete this weekly activity?")) return;
+    try { await apiDelete("Weekly Activities", row["Row ID"]); await reloadAndRerender(); } catch (err) { alert(err.message); }
+  }
+
+  // --- Project CRUD ---
+  document.getElementById("add-project-btn").addEventListener("click", () => {
+    openForm("Add Project", PROJECT_FIELDS, {}, async (values) => {
+      await apiCreate("Portfolio", values);
+      await reloadAndRerender();
+    });
+  });
+  document.getElementById("detail-edit-btn").addEventListener("click", () => {
+    const p = DATA.Portfolio.find((r) => str(r["Key"]) === String(currentProjectKey));
+    openForm("Edit " + p["Key"], PROJECT_FIELDS, p, async (values) => {
+      await apiUpdate("Portfolio", p["Key"], values);
+      await reloadAndRerender();
+      renderDetail();
+    });
+  });
+  document.getElementById("detail-delete-btn").addEventListener("click", async () => {
+    const p = DATA.Portfolio.find((r) => str(r["Key"]) === String(currentProjectKey));
+    if (!confirm("Delete project \"" + str(p["Project"]) + "\" and all its milestones, RAID items and weekly activities? This cannot be undone.")) return;
+    try {
+      await apiDelete("Portfolio", p["Key"], true);
+      closeDetail();
+      await reloadAndRerender();
+    } catch (err) { alert(err.message); }
+  });
+
+  function editProjectRow(row) {
+    openForm("Edit " + row["Key"], PROJECT_FIELDS, row, async (values) => {
+      await apiUpdate("Portfolio", row["Key"], values);
+      await reloadAndRerender();
+    });
+  }
+  async function deleteProjectRow(row) {
+    if (!confirm("Delete project \"" + str(row["Project"]) + "\" and all its milestones, RAID items and weekly activities? This cannot be undone.")) return;
+    try { await apiDelete("Portfolio", row["Key"], true); await reloadAndRerender(); } catch (err) { alert(err.message); }
+  }
+
+  // ======== Projects tab: filters, search, sortable columns ========
+  const projectFilters = { search: "", function: "", status: "", spoc: "" };
+  const projectSort = { field: null, dir: 1 };
+  const PROJECT_TABLE_COLUMNS = [
+    { field: "Key", label: "Key", sortable: true },
+    { field: "Project", label: "Project", sortable: true },
+    { field: "Business SPOC", label: "SPOC", sortable: true },
+    { field: "Function", label: "Function", sortable: true },
+    { field: "Progress", label: "Progress", sortable: true },
+    { field: "Status", label: "Status", sortable: true },
+    { field: "Last Updated", label: "Last Updated", sortable: true },
+    { field: "_slides", label: "Slides", sortable: false },
+    { field: "_actions", label: "", sortable: false }
+  ];
+  function parseSortValue(v) {
+    if (v == null) return null;
+    if (typeof v === "number") return v;
+    const s = str(v);
+    const m = s.match(/^-?\d+(\.\d+)?%?$/);
+    if (m) return parseFloat(s);
+    const d = parseDate(s);
+    return d ? d.getTime() : null;
+  }
+  function fillFilterSelect(id, options) {
+    const sel = document.getElementById(id);
+    if (!sel) return;
+    const current = sel.value;
+    const placeholder = sel.options.length ? sel.options[0].textContent : "";
+    sel.innerHTML = "";
+    const ph = document.createElement("option");
+    ph.value = ""; ph.textContent = placeholder;
+    sel.appendChild(ph);
+    options.forEach((o) => {
+      const opt = document.createElement("option");
+      opt.value = o; opt.textContent = o;
+      sel.appendChild(opt);
+    });
+    if (options.includes(current)) sel.value = current;
+  }
+  function populateProjectFilterOptions() {
+    const functions = Array.from(new Set(DATA.Portfolio.map((r) => str(r["Function"])).filter(Boolean))).sort();
+    const statuses = Array.from(new Set(DATA.Portfolio.map((r) => str(r["Status"])).filter(Boolean))).sort();
+    const spocs = Array.from(new Set(DATA.Portfolio.map((r) => str(r["Business SPOC"])).filter(Boolean))).sort();
+    fillFilterSelect("projects-filter-function", functions);
+    fillFilterSelect("projects-filter-status", statuses);
+    fillFilterSelect("projects-filter-spoc", spocs);
+  }
+  function getFilteredSortedProjects() {
+    let rows = DATA.Portfolio.slice();
+    const total = rows.length;
+    if (projectFilters.function) rows = rows.filter((r) => str(r["Function"]) === projectFilters.function);
+    if (projectFilters.status) rows = rows.filter((r) => str(r["Status"]) === projectFilters.status);
+    if (projectFilters.spoc) rows = rows.filter((r) => str(r["Business SPOC"]) === projectFilters.spoc);
+    if (projectFilters.search) {
+      const q = projectFilters.search.trim().toLowerCase();
+      if (q) {
+        rows = rows.filter((r) => [
+          r["Key"], r["Project"], r["Business SPOC"], r["Function"], r["Status"],
+          r["Epic"], r["Notes / Next Action"], r["Overview"], r["Impacted Systems"]
+        ].some((v) => str(v).toLowerCase().includes(q)));
+      }
+    }
+    if (projectSort.field) {
+      const field = projectSort.field, dir = projectSort.dir;
+      rows = rows.slice().sort((a, b) => {
+        const an = parseSortValue(a[field]), bn = parseSortValue(b[field]);
+        if (an != null && bn != null) return (an - bn) * dir;
+        return str(a[field]).localeCompare(str(b[field])) * dir;
+      });
+    }
+    const countEl = document.getElementById("projects-filter-count");
+    if (countEl) countEl.textContent = (rows.length === total) ? (total + " project" + (total === 1 ? "" : "s")) : ("Showing " + rows.length + " of " + total + " projects");
+    return rows;
+  }
+  function renderProjectsTable() {
+    const el = document.getElementById("portfolio-table");
+    if (!el) return;
+    const rows = getFilteredSortedProjects();
+    el.innerHTML = "";
+    if (!rows.length) {
+      const p = document.createElement("p");
+      p.className = "empty-note";
+      p.textContent = DATA.Portfolio.length ? "No projects match these filters." : "No projects found.";
+      el.appendChild(p);
+      return;
+    }
+    const table = document.createElement("table");
+    table.className = "dash-table";
+    const thead = document.createElement("thead");
+    const htr = document.createElement("tr");
+    PROJECT_TABLE_COLUMNS.forEach((col) => {
+      const th = document.createElement("th");
+      if (col.sortable) {
+        th.className = "sortable";
+        th.textContent = col.label;
+        if (projectSort.field === col.field) {
+          const arrow = document.createElement("span");
+          arrow.className = "sort-arrow";
+          arrow.textContent = projectSort.dir === 1 ? "▲" : "▼";
+          th.appendChild(arrow);
+        }
+        th.addEventListener("click", () => {
+          if (projectSort.field === col.field) projectSort.dir *= -1;
+          else { projectSort.field = col.field; projectSort.dir = 1; }
+          renderProjectsTable();
+        });
+      } else {
+        th.textContent = col.label;
+      }
+      htr.appendChild(th);
+    });
+    thead.appendChild(htr);
+    table.appendChild(thead);
+    const tbody = document.createElement("tbody");
+    rows.forEach((row) => {
+      const tr = document.createElement("tr");
+      let td = document.createElement("td"); td.textContent = str(row["Key"]); tr.appendChild(td);
+      td = document.createElement("td");
+      const linkBtn = document.createElement("button");
+      linkBtn.className = "link-btn"; linkBtn.textContent = str(row["Project"]);
+      linkBtn.onclick = () => openDetail(row["Key"]);
+      td.appendChild(linkBtn); tr.appendChild(td);
+      td = document.createElement("td"); td.textContent = str(row["Business SPOC"]); tr.appendChild(td);
+      td = document.createElement("td"); td.textContent = str(row["Function"]); tr.appendChild(td);
+      td = document.createElement("td"); td.textContent = str(row["Progress"]); tr.appendChild(td);
+      td = document.createElement("td"); td.appendChild(pill(str(row["Status"]))); tr.appendChild(td);
+      td = document.createElement("td"); td.textContent = str(row["Last Updated"]); tr.appendChild(td);
+      td = document.createElement("td"); td.appendChild(slidesLink(row["Key"])); tr.appendChild(td);
+      td = document.createElement("td"); td.appendChild(rowActions(() => editProjectRow(row), () => deleteProjectRow(row))); tr.appendChild(td);
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    el.appendChild(table);
+  }
+  function wireProjectFilterControls() {
+    const searchEl = document.getElementById("projects-search");
+    const fnEl = document.getElementById("projects-filter-function");
+    const statusEl = document.getElementById("projects-filter-status");
+    const spocEl = document.getElementById("projects-filter-spoc");
+    const clearEl = document.getElementById("projects-filter-clear");
+    if (!searchEl || searchEl.dataset.wired) return;
+    searchEl.dataset.wired = "1";
+    searchEl.addEventListener("input", (e) => { projectFilters.search = e.target.value; renderProjectsTable(); });
+    fnEl.addEventListener("change", (e) => { projectFilters.function = e.target.value; renderProjectsTable(); });
+    statusEl.addEventListener("change", (e) => { projectFilters.status = e.target.value; renderProjectsTable(); });
+    spocEl.addEventListener("change", (e) => { projectFilters.spoc = e.target.value; renderProjectsTable(); });
+    clearEl.addEventListener("click", () => {
+      projectFilters.search = ""; projectFilters.function = ""; projectFilters.status = ""; projectFilters.spoc = "";
+      searchEl.value = ""; fnEl.value = ""; statusEl.value = ""; spocEl.value = "";
+      renderProjectsTable();
+    });
+  }
+  wireProjectFilterControls();
+
+  // ======== main render ========
+  function render() {
+    const portfolio = DATA.Portfolio, milestones = DATA.Milestones, raid = DATA["RAID Log"], weekly = DATA["Weekly Activities"], stakeholders = DATA.Stakeholders;
+
+    const by = {};
+    STATUS_ORDER.forEach((s) => (by[s] = 0));
+    portfolio.forEach((r) => { const s = str(r["Status"]); if (by[s] == null) by[s] = 0; by[s] += 1; });
+    const attention = (by["At Risk"] || 0) + (by["Delayed"] || 0);
+    document.querySelector("#kpi-total .value").textContent = portfolio.length;
+    document.querySelector("#kpi-ontrack .value").textContent = by["On-Track"] || 0;
+    document.querySelector("#kpi-attention .value").textContent = attention;
+    document.querySelector("#kpi-notstarted .value").textContent = by["Not Started"] || 0;
+    document.querySelector("#kpi-completed .value").textContent = by["Completed"] || 0;
+    document.getElementById("summary").innerHTML =
+      "Tracking <b>" + portfolio.length + "</b> projects — <b>" + (by["On-Track"] || 0) + "</b> on-track, <b>" +
+      attention + "</b> need attention, <b>" + (by["Completed"] || 0) + "</b> completed.";
+
+    barChart(document.querySelector("#chart-status .chart-target"), STATUS_ORDER.map((s) => ({ status: s, count: by[s] || 0 })), "status", "count");
+    const byFn = {};
+    portfolio.forEach((r) => { const f = str(r["Function"]) || "Unspecified"; byFn[f] = (byFn[f] || 0) + 1; });
+    barChart(document.querySelector("#chart-function .chart-target"), Object.keys(byFn).sort().map((f) => ({ function: f, count: byFn[f] })), "function", "count");
+
+    const attentionRows = portfolio.filter((r) => ["At Risk", "Delayed"].includes(str(r["Status"]))).sort((a, b) => str(a["Key"]).localeCompare(str(b["Key"])));
+    renderTable(document.getElementById("attention-table"), attentionRows, [
+      ["Key", "Key"], ["Project", "Project"], ["Business SPOC", "SPOC"],
+      ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))],
+      ["Progress", "Progress"], ["Notes / Next Action", "Next Action"],
+      ["_slides", "Slides", (td, raw, r) => td.appendChild(slidesLink(r["Key"]))]
+    ], "No projects currently At Risk or Delayed.");
+
+    populateProjectFilterOptions();
+    renderProjectsTable();
+
+    const msAll = milestones.slice().sort((a, b) => {
+      const k = str(a["Project Key"]).localeCompare(str(b["Project Key"])); if (k !== 0) return k;
+      const da = parseDate(a["Planned Start"]), db = parseDate(b["Planned Start"]);
+      if (!da && !db) return 0; if (!da) return 1; if (!db) return -1; return da - db;
+    });
+    renderTable(document.getElementById("milestones-all-table"), msAll, [
+      ["Project Key", "Project"], ["Milestone / Phase", "Milestone"], ["Planned Start", "Planned Start"],
+      ["Planned End", "Planned End"], ["Progress", "Progress"], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))],
+      ["Owner", "Owner"], ["Notes", "Notes"],
+      ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editMilestone(row), () => deleteMilestone(row)))]
+    ], "No milestones found.");
+
+    const raidAll = raid.slice().sort((a, b) => str(a["Project Key"]).localeCompare(str(b["Project Key"])));
+    renderTable(document.getElementById("raid-all-table"), raidAll, [
+      ["Project Key", "Project"], ["Type", "Type"], ["Description", "Description"], ["Likelihood", "Likelihood"],
+      ["Owner", "Owner"], ["Due", "Due"], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))], ["Notes", "Notes"],
+      ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editRaid(row), () => deleteRaid(row)))]
+    ], "No RAID items found.");
+
+    renderTable(document.getElementById("weekly-table"), weekly, [
+      ["Project Key", "Project"], ["Activity", "Activity"], ["Type", "Type"], ["Owner", "Owner"],
+      ["Date", "Date"], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))], ["Notes", "Notes"],
+      ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editWeekly(row), () => deleteWeekly(row)))]
+    ], "No weekly activities found.");
+
+    renderTable(document.getElementById("stakeholders-table"), stakeholders, [
+      ["Name", "Name"], ["Organization / Role", "Role"], ["Project(s)", "Project(s)"], ["Notes", "Notes"]
+    ], "No stakeholders listed.");
+
+    document.getElementById("last-refreshed").textContent = "Last refreshed " + new Date().toLocaleString();
+  }
+
+  async function reloadAndRerender() {
+    DATA = await apiLoadAll();
+    render();
+    if (currentProjectKey && document.getElementById("detail-overlay").classList.contains("open")) renderDetail();
+  }
+
+  async function refresh() {
+    const errSlot = document.getElementById("error-slot");
+    const cfgSlot = document.getElementById("config-slot");
+    errSlot.innerHTML = ""; cfgSlot.innerHTML = "";
+    if (READ_ONLY) {
+      const div = document.createElement("div");
+      div.className = "warn-banner";
+      div.textContent = "Editing is not active yet — set APPS_SCRIPT_URL in this page once the Apps Script Web App is deployed. Showing live read-only data from the Google Sheet for now.";
+      cfgSlot.appendChild(div);
+    }
+    try {
+      DATA = await apiLoadAll();
+      render();
+    } catch (err) {
+      const div = document.createElement("div");
+      div.className = "err-banner";
+      div.textContent = "Couldn't load data (" + (err && err.message ? err.message : "unknown error") + ").";
+      errSlot.appendChild(div);
+    }
+  }
+
+  document.getElementById("refresh-btn").addEventListener("click", refresh);
+  showTab((location.hash || "#overview").slice(1));
+  refresh();
+})();
+</script>
+</body>
+</html>
