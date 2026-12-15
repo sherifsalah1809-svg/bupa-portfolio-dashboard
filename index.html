@@ -704,11 +704,6 @@
       } else {
         wrap.appendChild(input);
       }
-      if (f.type === "percent") {
-        const suffix = document.createElement("span");
-        suffix.className = "note"; suffix.style.marginTop = "-2px"; suffix.textContent = "Enter a whole number 0–100 (saved as e.g. \"60%\").";
-        wrap.appendChild(suffix);
-      }
       formFieldsEl.appendChild(wrap);
     });
     formOverlay.classList.add("open");
