@@ -147,6 +147,8 @@
     <button class="tab-btn" data-tab="raid" role="tab">RAID Log</button>
     <button class="tab-btn" data-tab="weekly" role="tab">Weekly Activities</button>
     <button class="tab-btn" data-tab="stakeholders" role="tab">Stakeholders</button>
+    <button class="tab-btn" data-tab="weekly-updates" role="tab">Weekly Updates</button>
+    <button class="tab-btn" data-tab="project-plan" role="tab">Project Plan</button>
   </div>
 
   <section id="tab-overview" class="tab-panel active">
@@ -164,7 +166,7 @@
     </div>
     <div class="section">
       <h2>Needs Attention — At Risk &amp; Delayed Projects</h2>
-      <p class="note">Filtered to Status = At Risk or Delayed. Includes a link to the shared weekly Slides deck.</p>
+      <p class="note">Filtered to Status = At Risk or Delayed. Includes a link to each project's own Slides deck.</p>
       <div class="table-wrap" id="attention-table"></div>
     </div>
   </section>
@@ -254,8 +256,24 @@
     </div>
   </section>
 
+  <section id="tab-weekly-updates" class="tab-panel">
+    <div class="section">
+      <h2>Weekly Updates</h2>
+      <p class="note">Each project's weekly status deck. Edit a project to set or change its Slides URL.</p>
+      <div class="table-wrap" id="weekly-updates-table"></div>
+    </div>
+  </section>
+
+  <section id="tab-project-plan" class="tab-panel">
+    <div class="section">
+      <h2>Project Plan</h2>
+      <p class="note">Each project's plan document. Edit a project to set or change its Plan URL.</p>
+      <div class="table-wrap" id="project-plan-table"></div>
+    </div>
+  </section>
+
   <footer>
-    Data source: <a href="https://docs.google.com/spreadsheets/d/191tPXPnqbZzw-CkPeEttvdj17Jltnv38PKmFFMkg2NU/edit" target="_blank" rel="noopener">Bupa Project Portfolio Tracker</a> (Google Sheets). Reads and writes go through a Google Apps Script Web App bound to that sheet. Every project links to the shared weekly status Slides deck (same deck for every project — find your project's slide inside it).
+    Data source: <a href="https://docs.google.com/spreadsheets/d/191tPXPnqbZzw-CkPeEttvdj17Jltnv38PKmFFMkg2NU/edit" target="_blank" rel="noopener">Bupa Project Portfolio Tracker</a> (Google Sheets). Reads and writes go through a Google Apps Script Web App bound to that sheet. See the Weekly Updates and Project Plan tabs for each project's own Slides deck and plan document.
   </footer>
 </div>
 
@@ -402,10 +420,26 @@
     span.textContent = s || "—";
     return span;
   }
-  function slidesLink(key) {
+  function projectSlidesUrl(row) {
+    if (!row) return SLIDES_URL;
+    return str(row["Project Slides URL"]) || DECK_LINKS[str(row["Key"])] || SLIDES_URL;
+  }
+  function slidesLink(row) {
     const a = document.createElement("a");
-    a.href = (key && DECK_LINKS[str(key)]) || SLIDES_URL; a.target = "_blank"; a.rel = "noopener"; a.className = "slides-link";
+    a.href = projectSlidesUrl(row); a.target = "_blank"; a.rel = "noopener"; a.className = "slides-link";
     a.textContent = "Open deck";
+    return a;
+  }
+  function planLink(row) {
+    const url = row ? str(row["Project Plan URL"]) : "";
+    if (!url) {
+      const span = document.createElement("span");
+      span.className = "note"; span.textContent = "—";
+      return span;
+    }
+    const a = document.createElement("a");
+    a.href = url; a.target = "_blank"; a.rel = "noopener"; a.className = "slides-link";
+    a.textContent = "Open plan";
     return a;
   }
   function csvUrl(sheetName) {
@@ -582,6 +616,10 @@
       } else if (f.type === "percent") {
         input = document.createElement("input");
         input.type = "number"; input.min = "0"; input.max = "100"; input.step = "1";
+      } else if (f.type === "url") {
+        input = document.createElement("input");
+        input.type = "text";
+        input.placeholder = "https://…";
       } else {
         input = document.createElement("input");
         input.type = f.type === "date" ? "date" : "text";
@@ -594,7 +632,25 @@
       }
       input.value = initVal;
       if (f.readonly) input.setAttribute("readonly", "readonly");
-      wrap.appendChild(input);
+      if (f.type === "url") {
+        const row = document.createElement("div");
+        row.style.display = "flex"; row.style.gap = "6px"; row.style.alignItems = "center";
+        input.style.flex = "1";
+        const openBtn = document.createElement("button");
+        openBtn.type = "button";
+        openBtn.className = "btn small";
+        openBtn.title = "Open link in a new window";
+        openBtn.textContent = "↗";
+        openBtn.addEventListener("click", () => {
+          const val = input.value.trim();
+          if (val) window.open(val, "_blank", "noopener");
+        });
+        row.appendChild(input);
+        row.appendChild(openBtn);
+        wrap.appendChild(row);
+      } else {
+        wrap.appendChild(input);
+      }
       if (f.type === "percent") {
         const suffix = document.createElement("span");
         suffix.className = "note"; suffix.style.marginTop = "-2px"; suffix.textContent = "Enter a whole number 0–100 (saved as e.g. \"60%\").";
@@ -645,6 +701,9 @@
     { key: "Status", label: "Status", type: "select", options: STATUS_ORDER },
     { key: "Impacted Systems", label: "Impacted Systems", full: true },
     { key: "Epic", label: "Epic / Module" },
+    { key: "Project Repo URL", label: "Project Repo URL", type: "url", full: true },
+    { key: "Project Slides URL", label: "Project Slides URL", type: "url", full: true },
+    { key: "Project Plan URL", label: "Project Plan URL", type: "url", full: true },
     { key: "Overview", label: "Overview", type: "textarea", full: true },
     { key: "Notes / Next Action", label: "Notes / Next Action", type: "textarea", full: true }
   ];
@@ -910,7 +969,6 @@
     { field: "Progress", label: "Progress", sortable: true },
     { field: "Status", label: "Status", sortable: true },
     { field: "Last Updated", label: "Last Updated", sortable: true },
-    { field: "_slides", label: "Slides", sortable: false },
     { field: "_actions", label: "", sortable: false }
   ];
   function parseSortValue(v) {
@@ -1027,7 +1085,6 @@
       td = document.createElement("td"); td.textContent = formatPercent(row["Progress"]); tr.appendChild(td);
       td = document.createElement("td"); td.appendChild(pill(str(row["Status"]))); tr.appendChild(td);
       td = document.createElement("td"); td.textContent = str(row["Last Updated"]); tr.appendChild(td);
-      td = document.createElement("td"); td.appendChild(slidesLink(row["Key"])); tr.appendChild(td);
       td = document.createElement("td"); td.appendChild(rowActions(() => editProjectRow(row), () => deleteProjectRow(row))); tr.appendChild(td);
       tbody.appendChild(tr);
     });
@@ -1167,7 +1224,7 @@
       ["Key", "Key", (td, raw) => renderKeyCell(td, raw)], ["Project", "Project"], ["Business SPOC", "SPOC"],
       ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))],
       ["Progress", "Progress", (td, raw) => { td.textContent = formatPercent(raw); }], ["Notes / Next Action", "Next Action"],
-      ["_slides", "Slides", (td, raw, r) => td.appendChild(slidesLink(r["Key"]))]
+      ["_slides", "Slides", (td, raw, r) => td.appendChild(slidesLink(r))]
     ], "No projects currently At Risk or Delayed.");
 
     populateProjectFilterOptions();
@@ -1208,6 +1265,17 @@
     renderTable(document.getElementById("stakeholders-table"), stakeholdersFiltered, [
       ["Name", "Name"], ["Organization / Role", "Role"], ["Project(s)", "Project(s)"], ["Notes", "Notes"]
     ], "No stakeholders listed.");
+
+    const projectsByKey = portfolio.slice().sort((a, b) => str(a["Key"]).localeCompare(str(b["Key"])));
+    renderTable(document.getElementById("weekly-updates-table"), projectsByKey, [
+      ["Key", "Key", (td, raw) => renderKeyCell(td, raw)], ["Project", "Project"],
+      ["_slides", "Slides", (td, raw, r) => td.appendChild(slidesLink(r))]
+    ], "No projects found.");
+
+    renderTable(document.getElementById("project-plan-table"), projectsByKey, [
+      ["Key", "Key", (td, raw) => renderKeyCell(td, raw)], ["Project", "Project"],
+      ["_plan", "Plan", (td, raw, r) => td.appendChild(planLink(r))]
+    ], "No projects found.");
 
     document.getElementById("last-refreshed").textContent = "Last refreshed " + new Date().toLocaleString();
   }
