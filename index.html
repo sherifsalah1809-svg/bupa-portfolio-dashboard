@@ -77,6 +77,13 @@
 
   /* Overlay / modal */
   .overlay { position: fixed; inset: 0; background: rgba(11,34,57,0.45); display: none; align-items: flex-start; justify-content: center; padding: 40px 16px; overflow-y: auto; z-index: 50; }
+  .lock-overlay { position: fixed; inset: 0; background: linear-gradient(160deg, #0b2239 0%, #163b5c 100%); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 2000; }
+  .lock-card { background: #fff; border-radius: 16px; padding: 32px; max-width: 360px; width: 100%; box-shadow: 0 10px 40px rgba(11,34,57,0.35); text-align: center; }
+  .lock-card h2 { margin: 0 0 6px; font-size: 20px; color: var(--accent-dark); }
+  .lock-card .note { margin: 0 0 18px; }
+  .lock-input { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 15px; margin-bottom: 10px; }
+  .lock-error { color: #b91c1c; font-size: 13px; margin-bottom: 10px; min-height: 16px; }
+  .lock-btn-row { display: flex; flex-direction: column; gap: 8px; }
   .overlay.open { display: flex; }
   .modal { background: #fff; border-radius: 12px; max-width: 640px; width: 100%; padding: 24px; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 10px 40px rgba(11,34,57,0.25); }
   .modal.wide { max-width: 1000px; }
@@ -122,10 +129,147 @@
 </style>
 </head>
 <body>
+
+<div id="lock-overlay" class="lock-overlay">
+  <div class="lock-card">
+    <h2 id="lock-title">Bupa PMO System — Locked</h2>
+    <p class="note" id="lock-sub">Enter your password to continue.</p>
+    <input type="password" id="lock-password" class="lock-input" placeholder="Password" autocomplete="off">
+    <div id="lock-confirm-wrap" style="display:none;">
+      <input type="password" id="lock-password-confirm" class="lock-input" placeholder="Confirm password" autocomplete="off">
+    </div>
+    <div class="lock-error" id="lock-error"></div>
+    <div class="lock-btn-row">
+      <button class="btn primary" id="lock-submit">Unlock</button>
+      <button class="btn" id="lock-faceid-btn" style="display:none;">Unlock with Face ID / Touch ID</button>
+      <button class="btn" id="lock-faceid-setup-btn" style="display:none;">Also enable Face ID / Touch ID</button>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  const LOCK_KEY = "bupaPmoLockHash";
+  const CRED_KEY = "bupaPmoLockCredId";
+  const overlay = document.getElementById("lock-overlay");
+  const titleEl = document.getElementById("lock-title");
+  const subEl = document.getElementById("lock-sub");
+  const inputEl = document.getElementById("lock-password");
+  const confirmWrap = document.getElementById("lock-confirm-wrap");
+  const confirmEl = document.getElementById("lock-password-confirm");
+  const errorEl = document.getElementById("lock-error");
+  const submitBtn = document.getElementById("lock-submit");
+  const faceIdBtn = document.getElementById("lock-faceid-btn");
+  const faceIdSetupBtn = document.getElementById("lock-faceid-setup-btn");
+
+  async function sha256Hex(str) {
+    const enc = new TextEncoder().encode(str);
+    const buf = await crypto.subtle.digest("SHA-256", enc);
+    return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  function bufToBase64(buf) {
+    return btoa(String.fromCharCode.apply(null, Array.from(new Uint8Array(buf))));
+  }
+  function base64ToBuf(b64) {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes.buffer;
+  }
+
+  const hasPassword = !!localStorage.getItem(LOCK_KEY);
+  const hasCred = !!localStorage.getItem(CRED_KEY);
+  const webAuthnSupported = !!(window.PublicKeyCredential && navigator.credentials);
+
+  function unlock() {
+    overlay.style.display = "none";
+  }
+  function showError(msg) {
+    errorEl.textContent = msg || "";
+  }
+
+  if (hasPassword) {
+    titleEl.textContent = "Bupa PMO System — Locked";
+    subEl.textContent = "Enter your password to continue.";
+    confirmWrap.style.display = "none";
+    submitBtn.textContent = "Unlock";
+    if (hasCred && webAuthnSupported) faceIdBtn.style.display = "block";
+  } else {
+    titleEl.textContent = "Set a Password";
+    subEl.textContent = "Create a password to lock this dashboard. There is no reset or skip option, so store it somewhere safe.";
+    confirmWrap.style.display = "block";
+    submitBtn.textContent = "Set Password & Lock";
+    if (webAuthnSupported) faceIdSetupBtn.style.display = "block";
+  }
+
+  submitBtn.addEventListener("click", async () => {
+    showError("");
+    const pw = inputEl.value;
+    if (!pw) { showError("Password required."); return; }
+    if (!localStorage.getItem(LOCK_KEY)) {
+      const pw2 = confirmEl.value;
+      if (pw !== pw2) { showError("Passwords don't match."); return; }
+      if (pw.length < 4) { showError("Use at least 4 characters."); return; }
+      const hash = await sha256Hex(pw);
+      localStorage.setItem(LOCK_KEY, hash);
+      unlock();
+      return;
+    }
+    const hash = await sha256Hex(pw);
+    const stored = localStorage.getItem(LOCK_KEY);
+    if (hash === stored) unlock(); else showError("Incorrect password.");
+  });
+  [inputEl, confirmEl].forEach((el) => {
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter") submitBtn.click(); });
+  });
+
+  if (webAuthnSupported) {
+    faceIdSetupBtn.addEventListener("click", async () => {
+      try {
+        const challenge = crypto.getRandomValues(new Uint8Array(32));
+        const userId = crypto.getRandomValues(new Uint8Array(16));
+        const cred = await navigator.credentials.create({
+          publicKey: {
+            challenge: challenge,
+            rp: { name: "Bupa PMO System" },
+            user: { id: userId, name: "sherif", displayName: "Sherif Salah" },
+            pubKeyCredParams: [{ alg: -7, type: "public-key" }, { alg: -257, type: "public-key" }],
+            authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required" },
+            timeout: 60000
+          }
+        });
+        if (cred) {
+          localStorage.setItem(CRED_KEY, bufToBase64(cred.rawId));
+          alert("Face ID / Touch ID is set up. You can use it to unlock next time.");
+        }
+      } catch (err) {
+        showError("Couldn't set up Face ID / Touch ID: " + (err && err.message ? err.message : err));
+      }
+    });
+    faceIdBtn.addEventListener("click", async () => {
+      try {
+        const challenge = crypto.getRandomValues(new Uint8Array(32));
+        const credId = localStorage.getItem(CRED_KEY);
+        const assertion = await navigator.credentials.get({
+          publicKey: {
+            challenge: challenge,
+            allowCredentials: [{ id: base64ToBuf(credId), type: "public-key" }],
+            userVerification: "required",
+            timeout: 60000
+          }
+        });
+        if (assertion) unlock();
+      } catch (err) {
+        showError("Face ID / Touch ID failed: " + (err && err.message ? err.message : err));
+      }
+    });
+  }
+})();
+</script>
+
 <header class="app-header">
   <div class="app-header-inner">
     <div class="profile-badge">
-      <div class="profile-avatar" id="profile-avatar">SS</div>
+      <div class="profile-avatar" id="profile-avatar"><img src="data:image/jpeg;base64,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" alt="Sherif Salah"></div>
       <div class="profile-text">
         <span class="profile-name">Sherif Salah</span>
         <span class="profile-role">PMO Consultant — Bupa Arabia</span>
