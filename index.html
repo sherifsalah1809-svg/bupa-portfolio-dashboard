@@ -195,6 +195,13 @@
         <button class="btn primary" id="add-milestone-all-btn">+ Add Milestone</button>
       </div>
       <p class="note">Pick the project from the dropdown when adding. You can also manage a single project's milestones from its detail view under the Projects tab.</p>
+      <div class="filter-bar" id="milestones-filter-bar">
+        <input type="text" id="milestones-search" class="filter-input" placeholder="Search milestones…">
+        <select id="milestones-filter-project" class="filter-select"><option value="">All Projects</option></select>
+        <select id="milestones-filter-function" class="filter-select"><option value="">All Functions</option></select>
+        <button class="btn small" id="milestones-filter-clear">Clear filters</button>
+        <span class="note" id="milestones-filter-count"></span>
+      </div>
       <div class="table-wrap" id="milestones-all-table"></div>
     </div>
   </section>
@@ -206,6 +213,13 @@
         <button class="btn primary" id="add-raid-all-btn">+ Add RAID Item</button>
       </div>
       <p class="note">Pick the project from the dropdown when adding. You can also manage a single project's RAID items from its detail view under the Projects tab.</p>
+      <div class="filter-bar" id="raid-filter-bar">
+        <input type="text" id="raid-search" class="filter-input" placeholder="Search RAID log…">
+        <select id="raid-filter-project" class="filter-select"><option value="">All Projects</option></select>
+        <select id="raid-filter-function" class="filter-select"><option value="">All Functions</option></select>
+        <button class="btn small" id="raid-filter-clear">Clear filters</button>
+        <span class="note" id="raid-filter-count"></span>
+      </div>
       <div class="table-wrap" id="raid-all-table"></div>
     </div>
   </section>
@@ -217,6 +231,13 @@
         <button class="btn primary" id="add-weekly-all-btn">+ Add Activity</button>
       </div>
       <p class="note">Pick the project from the dropdown when adding. You can also manage a single project's weekly activities from its detail view under the Projects tab.</p>
+      <div class="filter-bar" id="weekly-filter-bar">
+        <input type="text" id="weekly-search" class="filter-input" placeholder="Search weekly activities…">
+        <select id="weekly-filter-project" class="filter-select"><option value="">All Projects</option></select>
+        <select id="weekly-filter-function" class="filter-select"><option value="">All Functions</option></select>
+        <button class="btn small" id="weekly-filter-clear">Clear filters</button>
+        <span class="note" id="weekly-filter-count"></span>
+      </div>
       <div class="table-wrap" id="weekly-table"></div>
     </div>
   </section>
@@ -224,6 +245,11 @@
   <section id="tab-stakeholders" class="tab-panel">
     <div class="section">
       <h2>Stakeholders</h2>
+      <div class="filter-bar" id="stakeholders-filter-bar">
+        <input type="text" id="stakeholders-search" class="filter-input" placeholder="Search stakeholders…">
+        <button class="btn small" id="stakeholders-filter-clear">Clear filters</button>
+        <span class="note" id="stakeholders-filter-count"></span>
+      </div>
       <div class="table-wrap" id="stakeholders-table"></div>
     </div>
   </section>
@@ -524,14 +550,24 @@
           else { opt.value = o; opt.textContent = o; }
           input.appendChild(opt);
         });
+      } else if (f.type === "percent") {
+        input = document.createElement("input");
+        input.type = "number"; input.min = "0"; input.max = "100"; input.step = "1";
       } else {
         input = document.createElement("input");
         input.type = f.type === "date" ? "date" : "text";
       }
       input.dataset.key = f.key;
-      input.value = values && values[f.key] != null ? values[f.key] : "";
+      let initVal = values && values[f.key] != null ? values[f.key] : "";
+      if (f.type === "percent" && initVal !== "") initVal = String(initVal).replace("%", "").trim();
+      input.value = initVal;
       if (f.readonly) input.setAttribute("readonly", "readonly");
       wrap.appendChild(input);
+      if (f.type === "percent") {
+        const suffix = document.createElement("span");
+        suffix.className = "note"; suffix.style.marginTop = "-2px"; suffix.textContent = "Enter a whole number 0–100 (saved as e.g. \"60%\").";
+        wrap.appendChild(suffix);
+      }
       formFieldsEl.appendChild(wrap);
     });
     formOverlay.classList.add("open");
@@ -543,7 +579,13 @@
     const saveBtn = document.getElementById("form-save");
     if (saveBtn.disabled) return; // guard against double-submit while a save is already in flight
     const values = {};
-    Array.from(formFieldsEl.querySelectorAll("[data-key]")).forEach((input) => { values[input.dataset.key] = input.value; });
+    Array.from(formFieldsEl.querySelectorAll("[data-key]")).forEach((input) => {
+      const key = input.dataset.key;
+      const fieldDef = (formSchema || []).find((f) => f.key === key);
+      let val = input.value;
+      if (fieldDef && fieldDef.type === "percent" && val !== "") val = val + "%";
+      values[key] = val;
+    });
     const missing = formSchema.filter((f) => f.required && !str(values[f.key]));
     if (missing.length) { alert("Please fill in: " + missing.map((f) => f.label).join(", ")); return; }
     const originalLabel = saveBtn.textContent;
@@ -567,7 +609,7 @@
     { key: "Function", label: "Function" },
     { key: "Quarter", label: "Quarter" },
     { key: "Year", label: "Year" },
-    { key: "Progress", label: "Progress (e.g. 20%)" },
+    { key: "Progress", label: "Progress (%)", type: "percent" },
     { key: "Status", label: "Status", type: "select", options: STATUS_ORDER },
     { key: "Impacted Systems", label: "Impacted Systems", full: true },
     { key: "Epic", label: "Epic / Module" },
@@ -582,7 +624,7 @@
     { key: "Planned End", label: "Planned End", type: "date" },
     { key: "Actual Start", label: "Actual Start", type: "date" },
     { key: "Actual End", label: "Actual End", type: "date" },
-    { key: "Progress", label: "Progress (e.g. 20%)" },
+    { key: "Progress", label: "Progress (%)", type: "percent" },
     { key: "Status", label: "Status", type: "select", options: ["Not Started", "In Progress", "On-Track", "At Risk", "Delayed", "Completed"] },
     { key: "Owner", label: "Owner" },
     { key: "Notes", label: "Notes", type: "textarea", full: true }
@@ -655,6 +697,39 @@
     ], "No weekly activities yet.");
   }
 
+  // ======== local-state CRUD application ========
+  // Apply a create/update/delete to the in-memory DATA immediately and re-render,
+  // instead of waiting on a full re-fetch from the backend. This makes Save/Delete
+  // feel instant and guarantees the change is reflected right away (a full reload
+  // could otherwise read a Sheet that hasn't finished propagating the write yet).
+  // A quiet background refresh still runs afterwards to stay in sync with the backend
+  // (e.g. a server-computed "Last Updated" timestamp) without blocking the UI.
+  const ID_FIELD = { Portfolio: "Key", Milestones: "Row ID", "RAID Log": "Row ID", "Weekly Activities": "Row ID" };
+  function applyCreateLocal(sheet, fields, newId) {
+    const idField = ID_FIELD[sheet];
+    DATA[sheet].push(Object.assign({}, fields, { [idField]: newId }));
+  }
+  function applyUpdateLocal(sheet, id, fields) {
+    const idField = ID_FIELD[sheet];
+    const row = DATA[sheet].find((r) => str(r[idField]) === String(id));
+    if (row) Object.assign(row, fields);
+  }
+  function applyDeleteLocal(sheet, id, cascade) {
+    const idField = ID_FIELD[sheet];
+    DATA[sheet] = DATA[sheet].filter((r) => str(r[idField]) !== String(id));
+    if (cascade && sheet === "Portfolio") {
+      DATA.Milestones = DATA.Milestones.filter((r) => str(r["Project Key"]) !== String(id));
+      DATA["RAID Log"] = DATA["RAID Log"].filter((r) => str(r["Project Key"]) !== String(id));
+      DATA["Weekly Activities"] = DATA["Weekly Activities"].filter((r) => str(r["Project Key"]) !== String(id));
+    }
+  }
+  function afterLocalChange() {
+    render();
+    if (currentProjectKey && document.getElementById("detail-overlay").classList.contains("open")) renderDetail();
+    // Quiet background resync — doesn't block the UI, errors are ignored.
+    setTimeout(() => { reloadAndRerender().catch(() => {}); }, 1500);
+  }
+
   function rowActions(onEdit, onDelete) {
     const wrap = document.createElement("div");
     wrap.style.display = "flex"; wrap.style.gap = "6px";
@@ -670,93 +745,103 @@
   document.getElementById("add-milestone-btn").addEventListener("click", () => {
     openForm("Add Milestone", MILESTONE_FIELDS, { "Project Key": currentProjectKey }, async (values) => {
       const pk = values["Project Key"];
-      await apiCreate("Milestones", values, pk);
-      await reloadAndRerender();
+      const newId = await apiCreate("Milestones", values, pk);
+      applyCreateLocal("Milestones", values, newId);
+      afterLocalChange();
     });
   });
   document.getElementById("add-milestone-all-btn").addEventListener("click", () => {
     openForm("Add Milestone", MILESTONE_FIELDS, {}, async (values) => {
       const pk = values["Project Key"];
-      await apiCreate("Milestones", values, pk);
-      await reloadAndRerender();
+      const newId = await apiCreate("Milestones", values, pk);
+      applyCreateLocal("Milestones", values, newId);
+      afterLocalChange();
     });
   });
   function editMilestone(row) {
     openForm("Edit Milestone (" + projectLabel(row["Project Key"]) + ")", MILESTONE_FIELDS, row, async (values) => {
       await apiUpdate("Milestones", row["Row ID"], values);
-      await reloadAndRerender();
+      applyUpdateLocal("Milestones", row["Row ID"], values);
+      afterLocalChange();
     });
   }
   async function deleteMilestone(row) {
     if (!confirm("Delete milestone \"" + str(row["Milestone / Phase"]) + "\"?")) return;
-    try { await apiDelete("Milestones", row["Row ID"]); await reloadAndRerender(); } catch (err) { alert(err.message); }
+    try { await apiDelete("Milestones", row["Row ID"]); applyDeleteLocal("Milestones", row["Row ID"]); afterLocalChange(); } catch (err) { alert(err.message); }
   }
 
   // --- RAID CRUD ---
   document.getElementById("add-raid-btn").addEventListener("click", () => {
     openForm("Add RAID Item", RAID_FIELDS, { "Project Key": currentProjectKey }, async (values) => {
       const pk = values["Project Key"];
-      await apiCreate("RAID Log", values, pk);
-      await reloadAndRerender();
+      const newId = await apiCreate("RAID Log", values, pk);
+      applyCreateLocal("RAID Log", values, newId);
+      afterLocalChange();
     });
   });
   document.getElementById("add-raid-all-btn").addEventListener("click", () => {
     openForm("Add RAID Item", RAID_FIELDS, {}, async (values) => {
       const pk = values["Project Key"];
-      await apiCreate("RAID Log", values, pk);
-      await reloadAndRerender();
+      const newId = await apiCreate("RAID Log", values, pk);
+      applyCreateLocal("RAID Log", values, newId);
+      afterLocalChange();
     });
   });
   function editRaid(row) {
     openForm("Edit RAID Item (" + projectLabel(row["Project Key"]) + ")", RAID_FIELDS, row, async (values) => {
       await apiUpdate("RAID Log", row["Row ID"], values);
-      await reloadAndRerender();
+      applyUpdateLocal("RAID Log", row["Row ID"], values);
+      afterLocalChange();
     });
   }
   async function deleteRaid(row) {
     if (!confirm("Delete this RAID item?")) return;
-    try { await apiDelete("RAID Log", row["Row ID"]); await reloadAndRerender(); } catch (err) { alert(err.message); }
+    try { await apiDelete("RAID Log", row["Row ID"]); applyDeleteLocal("RAID Log", row["Row ID"]); afterLocalChange(); } catch (err) { alert(err.message); }
   }
 
   // --- Weekly CRUD ---
   document.getElementById("add-weekly-btn").addEventListener("click", () => {
     openForm("Add Weekly Activity", WEEKLY_FIELDS, { "Project Key": currentProjectKey }, async (values) => {
       const pk = values["Project Key"];
-      await apiCreate("Weekly Activities", values, pk);
-      await reloadAndRerender();
+      const newId = await apiCreate("Weekly Activities", values, pk);
+      applyCreateLocal("Weekly Activities", values, newId);
+      afterLocalChange();
     });
   });
   document.getElementById("add-weekly-all-btn").addEventListener("click", () => {
     openForm("Add Weekly Activity", WEEKLY_FIELDS, {}, async (values) => {
       const pk = values["Project Key"];
-      await apiCreate("Weekly Activities", values, pk);
-      await reloadAndRerender();
+      const newId = await apiCreate("Weekly Activities", values, pk);
+      applyCreateLocal("Weekly Activities", values, newId);
+      afterLocalChange();
     });
   });
   function editWeekly(row) {
     openForm("Edit Weekly Activity (" + projectLabel(row["Project Key"]) + ")", WEEKLY_FIELDS, row, async (values) => {
       await apiUpdate("Weekly Activities", row["Row ID"], values);
-      await reloadAndRerender();
+      applyUpdateLocal("Weekly Activities", row["Row ID"], values);
+      afterLocalChange();
     });
   }
   async function deleteWeekly(row) {
     if (!confirm("Delete this weekly activity?")) return;
-    try { await apiDelete("Weekly Activities", row["Row ID"]); await reloadAndRerender(); } catch (err) { alert(err.message); }
+    try { await apiDelete("Weekly Activities", row["Row ID"]); applyDeleteLocal("Weekly Activities", row["Row ID"]); afterLocalChange(); } catch (err) { alert(err.message); }
   }
 
   // --- Project CRUD ---
   document.getElementById("add-project-btn").addEventListener("click", () => {
     openForm("Add Project", PROJECT_FIELDS, {}, async (values) => {
-      await apiCreate("Portfolio", values);
-      await reloadAndRerender();
+      const newId = await apiCreate("Portfolio", values);
+      applyCreateLocal("Portfolio", values, newId);
+      afterLocalChange();
     });
   });
   document.getElementById("detail-edit-btn").addEventListener("click", () => {
     const p = DATA.Portfolio.find((r) => str(r["Key"]) === String(currentProjectKey));
     openForm("Edit " + p["Key"], PROJECT_FIELDS, p, async (values) => {
       await apiUpdate("Portfolio", p["Key"], values);
-      await reloadAndRerender();
-      renderDetail();
+      applyUpdateLocal("Portfolio", p["Key"], values);
+      afterLocalChange();
     });
   });
   document.getElementById("detail-delete-btn").addEventListener("click", async () => {
@@ -764,20 +849,22 @@
     if (!confirm("Delete project \"" + str(p["Project"]) + "\" and all its milestones, RAID items and weekly activities? This cannot be undone.")) return;
     try {
       await apiDelete("Portfolio", p["Key"], true);
+      applyDeleteLocal("Portfolio", p["Key"], true);
       closeDetail();
-      await reloadAndRerender();
+      afterLocalChange();
     } catch (err) { alert(err.message); }
   });
 
   function editProjectRow(row) {
     openForm("Edit " + row["Key"], PROJECT_FIELDS, row, async (values) => {
       await apiUpdate("Portfolio", row["Key"], values);
-      await reloadAndRerender();
+      applyUpdateLocal("Portfolio", row["Key"], values);
+      afterLocalChange();
     });
   }
   async function deleteProjectRow(row) {
     if (!confirm("Delete project \"" + str(row["Project"]) + "\" and all its milestones, RAID items and weekly activities? This cannot be undone.")) return;
-    try { await apiDelete("Portfolio", row["Key"], true); await reloadAndRerender(); } catch (err) { alert(err.message); }
+    try { await apiDelete("Portfolio", row["Key"], true); applyDeleteLocal("Portfolio", row["Key"], true); afterLocalChange(); } catch (err) { alert(err.message); }
   }
 
   // ======== Projects tab: filters, search, sortable columns ========
@@ -934,6 +1021,92 @@
   }
   wireProjectFilterControls();
 
+  // ======== generic project-linked filter/search (Milestones, RAID, Weekly) ========
+  const milestoneFilters = { search: "", project: "", function: "" };
+  const raidFilters = { search: "", project: "", function: "" };
+  const weeklyFilters = { search: "", project: "", function: "" };
+  const stakeholderFilters = { search: "" };
+  function projectFunction(key) {
+    const p = DATA.Portfolio.find((r) => str(r["Key"]) === String(key));
+    return p ? str(p["Function"]) : "";
+  }
+  function fillProjectFilterSelect(id) {
+    const sel = document.getElementById(id);
+    if (!sel) return;
+    const current = sel.value;
+    sel.innerHTML = "";
+    const ph = document.createElement("option");
+    ph.value = ""; ph.textContent = "All Projects";
+    sel.appendChild(ph);
+    projectKeyOptions().forEach((o) => {
+      const opt = document.createElement("option");
+      opt.value = o.value; opt.textContent = o.label;
+      sel.appendChild(opt);
+    });
+    if (current) sel.value = current;
+  }
+  function populateLinkedFilterOptions(prefix) {
+    const functions = Array.from(new Set(DATA.Portfolio.map((r) => str(r["Function"])).filter(Boolean))).sort();
+    fillFilterSelect(prefix + "-filter-function", functions);
+    fillProjectFilterSelect(prefix + "-filter-project");
+  }
+  function filterLinkedRows(rows, filters, searchFields, countElId, noun) {
+    const total = rows.length;
+    let out = rows.slice();
+    if (filters.project) out = out.filter((r) => str(r["Project Key"]) === filters.project);
+    if (filters.function) out = out.filter((r) => projectFunction(r["Project Key"]) === filters.function);
+    if (filters.search) {
+      const q = filters.search.trim().toLowerCase();
+      if (q) {
+        out = out.filter((r) =>
+          searchFields.some((f) => str(r[f]).toLowerCase().includes(q)) ||
+          projectLabel(r["Project Key"]).toLowerCase().includes(q)
+        );
+      }
+    }
+    const countEl = document.getElementById(countElId);
+    if (countEl) countEl.textContent = (out.length === total) ? (total + " " + noun + (total === 1 ? "" : "s")) : ("Showing " + out.length + " of " + total + " " + noun + "s");
+    return out;
+  }
+  function wireLinkedFilterControls(prefix, filters, rerender) {
+    const searchEl = document.getElementById(prefix + "-search");
+    const projEl = document.getElementById(prefix + "-filter-project");
+    const fnEl = document.getElementById(prefix + "-filter-function");
+    const clearEl = document.getElementById(prefix + "-filter-clear");
+    if (!searchEl || searchEl.dataset.wired) return;
+    searchEl.dataset.wired = "1";
+    searchEl.addEventListener("input", (e) => { filters.search = e.target.value; rerender(); });
+    if (projEl) projEl.addEventListener("change", (e) => { filters.project = e.target.value; rerender(); });
+    if (fnEl) fnEl.addEventListener("change", (e) => { filters.function = e.target.value; rerender(); });
+    if (clearEl) clearEl.addEventListener("click", () => {
+      filters.search = ""; filters.project = ""; filters.function = "";
+      searchEl.value = ""; if (projEl) projEl.value = ""; if (fnEl) fnEl.value = "";
+      rerender();
+    });
+  }
+  function filterStakeholderRows(rows, searchFields) {
+    const total = rows.length;
+    let out = rows.slice();
+    if (stakeholderFilters.search) {
+      const q = stakeholderFilters.search.trim().toLowerCase();
+      if (q) out = out.filter((r) => searchFields.some((f) => str(r[f]).toLowerCase().includes(q)));
+    }
+    const countEl = document.getElementById("stakeholders-filter-count");
+    if (countEl) countEl.textContent = (out.length === total) ? (total + " stakeholder" + (total === 1 ? "" : "s")) : ("Showing " + out.length + " of " + total + " stakeholders");
+    return out;
+  }
+  wireLinkedFilterControls("milestones", milestoneFilters, render);
+  wireLinkedFilterControls("raid", raidFilters, render);
+  wireLinkedFilterControls("weekly", weeklyFilters, render);
+  (function wireStakeholderFilterControls() {
+    const searchEl = document.getElementById("stakeholders-search");
+    const clearEl = document.getElementById("stakeholders-filter-clear");
+    if (!searchEl || searchEl.dataset.wired) return;
+    searchEl.dataset.wired = "1";
+    searchEl.addEventListener("input", (e) => { stakeholderFilters.search = e.target.value; render(); });
+    if (clearEl) clearEl.addEventListener("click", () => { stakeholderFilters.search = ""; searchEl.value = ""; render(); });
+  })();
+
   // ======== main render ========
   function render() {
     const portfolio = DATA.Portfolio, milestones = DATA.Milestones, raid = DATA["RAID Log"], weekly = DATA["Weekly Activities"], stakeholders = DATA.Stakeholders;
@@ -967,32 +1140,39 @@
     populateProjectFilterOptions();
     renderProjectsTable();
 
+    populateLinkedFilterOptions("milestones");
     const msAll = milestones.slice().sort((a, b) => {
       const k = str(a["Project Key"]).localeCompare(str(b["Project Key"])); if (k !== 0) return k;
       const da = parseDate(a["Planned Start"]), db = parseDate(b["Planned Start"]);
       if (!da && !db) return 0; if (!da) return 1; if (!db) return -1; return da - db;
     });
-    renderTable(document.getElementById("milestones-all-table"), msAll, [
-      ["Project Key", "Project"], ["Milestone / Phase", "Milestone"], ["Planned Start", "Planned Start"],
+    const msFiltered = filterLinkedRows(msAll, milestoneFilters, ["Milestone / Phase", "Owner", "Notes", "Status"], "milestones-filter-count", "milestone");
+    renderTable(document.getElementById("milestones-all-table"), msFiltered, [
+      ["Project Key", "Project", (td, raw) => { td.textContent = projectLabel(raw); }], ["Milestone / Phase", "Milestone"], ["Planned Start", "Planned Start"],
       ["Planned End", "Planned End"], ["Progress", "Progress"], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))],
       ["Owner", "Owner"], ["Notes", "Notes"],
       ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editMilestone(row), () => deleteMilestone(row)))]
     ], "No milestones found.");
 
+    populateLinkedFilterOptions("raid");
     const raidAll = raid.slice().sort((a, b) => str(a["Project Key"]).localeCompare(str(b["Project Key"])));
-    renderTable(document.getElementById("raid-all-table"), raidAll, [
-      ["Project Key", "Project"], ["Type", "Type"], ["Description", "Description"], ["Likelihood", "Likelihood"],
+    const raidFiltered = filterLinkedRows(raidAll, raidFilters, ["Type", "Description", "Owner", "Notes", "Status"], "raid-filter-count", "RAID item");
+    renderTable(document.getElementById("raid-all-table"), raidFiltered, [
+      ["Project Key", "Project", (td, raw) => { td.textContent = projectLabel(raw); }], ["Type", "Type"], ["Description", "Description"], ["Likelihood", "Likelihood"],
       ["Owner", "Owner"], ["Due", "Due"], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))], ["Notes", "Notes"],
       ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editRaid(row), () => deleteRaid(row)))]
     ], "No RAID items found.");
 
-    renderTable(document.getElementById("weekly-table"), weekly, [
-      ["Project Key", "Project"], ["Activity", "Activity"], ["Type", "Type"], ["Owner", "Owner"],
+    populateLinkedFilterOptions("weekly");
+    const weeklyFiltered = filterLinkedRows(weekly, weeklyFilters, ["Activity", "Owner", "Notes", "Status"], "weekly-filter-count", "activity");
+    renderTable(document.getElementById("weekly-table"), weeklyFiltered, [
+      ["Project Key", "Project", (td, raw) => { td.textContent = projectLabel(raw); }], ["Activity", "Activity"], ["Type", "Type"], ["Owner", "Owner"],
       ["Date", "Date"], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))], ["Notes", "Notes"],
       ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editWeekly(row), () => deleteWeekly(row)))]
     ], "No weekly activities found.");
 
-    renderTable(document.getElementById("stakeholders-table"), stakeholders, [
+    const stakeholdersFiltered = filterStakeholderRows(stakeholders, ["Name", "Organization / Role", "Project(s)", "Notes"]);
+    renderTable(document.getElementById("stakeholders-table"), stakeholdersFiltered, [
       ["Name", "Name"], ["Organization / Role", "Role"], ["Project(s)", "Project(s)"], ["Notes", "Notes"]
     ], "No stakeholders listed.");
 
