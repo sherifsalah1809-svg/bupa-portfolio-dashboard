@@ -65,6 +65,21 @@
   table.dash-table th { font-size: 11.5px; color: var(--fg-muted); font-weight: 600; white-space: nowrap; text-transform: uppercase; letter-spacing: 0.02em; }
   table.dash-table tbody tr:hover { background: var(--accent-tint); }
   table.dash-table td.actions { white-space: nowrap; }
+  .health-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; white-space: nowrap; }
+  .health-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+  .health-green .health-dot { background: #2e7d32; }
+  .health-yellow .health-dot { background: #f9a825; }
+  .health-red .health-dot { background: #d32f2f; }
+  .health-none .health-dot { background: #bbb; }
+  .global-search-wrap { position: relative; flex: 1; max-width: 360px; min-width: 180px; }
+  .global-search-wrap .filter-input { width: 100%; }
+  .global-search-results { display: none; position: absolute; top: 100%; left: 0; right: 0; margin-top: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; max-height: 380px; overflow-y: auto; z-index: 60; box-shadow: 0 8px 24px rgba(11,34,57,0.18); }
+  .global-search-results.open { display: block; }
+  .global-search-group-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em; color: var(--fg-muted); padding: 8px 12px 4px; }
+  .global-search-item { padding: 8px 12px; font-size: 13px; cursor: pointer; border-top: 1px solid var(--border); }
+  .global-search-item:first-of-type { border-top: none; }
+  .global-search-item:hover { background: rgba(0,0,0,0.04); }
+  .global-search-empty { padding: 12px; font-size: 13px; color: var(--fg-muted); }
   #weekly-updates-table td:first-child, #project-plan-table td:first-child { white-space: nowrap; }
   .status-pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; white-space: nowrap; }
   .status-pill.ok { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
@@ -306,6 +321,10 @@
   <h1>Bupa PMO System</h1>
   <div class="meta-row">
     <span id="last-refreshed">—</span>
+    <div class="global-search-wrap" id="global-search-wrap">
+      <input type="text" id="global-search" class="filter-input" placeholder="Search everything…" autocomplete="off">
+      <div class="global-search-results" id="global-search-results"></div>
+    </div>
     <div style="display:flex; gap:8px;">
       <button class="btn" id="refresh-btn">Refresh now</button>
       <button class="btn" id="header-exit-btn" title="Lock the app">Exit</button>
@@ -505,6 +524,7 @@
         <div class="detail-sub" id="detail-sub"></div>
       </div>
       <div style="display:flex; gap:8px;">
+        <button class="btn" id="detail-copy-status-btn">Copy Weekly Status</button>
         <button class="btn" id="detail-export-pdf-btn">Export to PDF</button>
         <button class="btn" id="detail-edit-btn">Edit Project</button>
         <button class="btn danger" id="detail-delete-btn">Delete Project</button>
@@ -1213,6 +1233,67 @@
   }
   document.getElementById("detail-export-pdf-btn").addEventListener("click", exportProjectToPDF);
 
+  // --- Build & copy a plain-text weekly status summary (latest weekly update + open RAID items) ---
+  function buildWeeklyStatusText() {
+    const p = DATA.Portfolio.find((r) => str(r["Key"]) === String(currentProjectKey));
+    if (!p) return "";
+    const wk = DATA["Weekly Activities"].filter((r) => str(r["Project Key"]) === String(currentProjectKey))
+      .sort((a, b) => { const da = parseDate(a["Date"]), db = parseDate(b["Date"]); if (!da && !db) return 0; if (!da) return 1; if (!db) return -1; return db - da; });
+    let latestDate = null;
+    wk.forEach((r) => { const d = parseDate(r["Date"]); if (d && (!latestDate || d > latestDate)) latestDate = d; });
+    const latestEntries = latestDate
+      ? wk.filter((r) => { const d = parseDate(r["Date"]); return d && d.getTime() === latestDate.getTime(); })
+      : wk.slice(0, 1);
+    const raid = DATA["RAID Log"].filter((r) => str(r["Project Key"]) === String(currentProjectKey) && str(r["Status"]) !== "Closed");
+
+    const lines = [];
+    lines.push(p["Key"] + " — " + str(p["Project"]));
+    lines.push("Status: " + str(p["Status"]) + (p["Progress"] ? " (" + formatPercent(p["Progress"]) + ")" : ""));
+    lines.push("");
+    lines.push("Latest Weekly Update" + (latestEntries.length && latestEntries[0]["Date"] ? " (" + str(latestEntries[0]["Date"]) + ")" : "") + ":");
+    if (latestEntries.length) {
+      latestEntries.forEach((r) => {
+        lines.push("- [" + (str(r["Type"]) || "Update") + "] " + str(r["Activity"]) +
+          (r["Owner"] ? " (" + str(r["Owner"]) + ")" : "") + (r["Status"] ? " — " + str(r["Status"]) : ""));
+      });
+    } else {
+      lines.push("- No weekly activities logged yet.");
+    }
+    lines.push("");
+    lines.push("Open RAID Items (" + raid.length + "):");
+    if (raid.length) {
+      raid.forEach((r) => {
+        lines.push("- [" + str(r["Type"]) + "] " + str(r["Description"]) +
+          (r["Owner"] ? " (Owner: " + str(r["Owner"]) + ")" : "") +
+          (r["Due"] ? " — Due " + str(r["Due"]) : "") + " — " + str(r["Status"]));
+      });
+    } else {
+      lines.push("- None open.");
+    }
+    return lines.join("\n");
+  }
+  async function copyWeeklyStatus() {
+    const btn = document.getElementById("detail-copy-status-btn");
+    const text = buildWeeklyStatusText();
+    const original = btn.textContent;
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch (e) {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select();
+        ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+      } catch (e2) { ok = false; }
+    }
+    btn.textContent = ok ? "Copied!" : "Copy failed";
+    setTimeout(() => { btn.textContent = original; }, 1500);
+  }
+  document.getElementById("detail-copy-status-btn").addEventListener("click", copyWeeklyStatus);
+
   // --- Project CRUD ---
   document.getElementById("add-project-btn").addEventListener("click", () => {
     openForm("Add Project", PROJECT_FIELDS, {}, async (values) => {
@@ -1262,9 +1343,41 @@
     { field: "Function", label: "Function", sortable: true },
     { field: "Progress", label: "Progress", sortable: true },
     { field: "Status", label: "Status", sortable: true },
+    { field: "_health", label: "Health", sortable: true },
     { field: "Last Updated", label: "Last Updated", sortable: true },
     { field: "_actions", label: "", sortable: false }
   ];
+  function computeProjectHealth(key) {
+    const pending = (DATA.Milestones || []).filter((r) => str(r["Project Key"]) === String(key) && str(r["Status"]) !== "Completed");
+    if (!pending.length) return { level: "none", label: "—", days: null };
+    let next = null, nextDate = null;
+    pending.forEach((m) => {
+      const d = parseDate(m["Planned End"]);
+      if (d && (!nextDate || d < nextDate)) { nextDate = d; next = m; }
+    });
+    if (!next || !nextDate) return { level: "none", label: "—", days: null };
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const days = Math.round((nextDate - today) / 86400000);
+    const status = str(next["Status"]);
+    let level;
+    if (days < 0 || status === "Delayed") level = "red";
+    else if (days <= 7 || status === "At Risk") level = "yellow";
+    else level = "green";
+    let label;
+    if (days < 0) label = Math.abs(days) + "d overdue";
+    else if (days === 0) label = "Due today";
+    else label = "Due in " + days + "d";
+    return { level, label, days };
+  }
+  function healthBadge(health) {
+    const span = document.createElement("span");
+    span.className = "health-badge health-" + health.level;
+    const dot = document.createElement("span"); dot.className = "health-dot";
+    span.appendChild(dot);
+    const txt = document.createElement("span"); txt.textContent = health.label;
+    span.appendChild(txt);
+    return span;
+  }
   function parseSortValue(v) {
     if (v == null) return null;
     if (typeof v === "number") return v;
@@ -1315,12 +1428,22 @@
     }
     if (projectSort.field) {
       const field = projectSort.field, dir = projectSort.dir;
-      rows = rows.slice().sort((a, b) => {
-        const an = field === "Progress" ? toPercentNumber(a[field]) : parseSortValue(a[field]);
-        const bn = field === "Progress" ? toPercentNumber(b[field]) : parseSortValue(b[field]);
-        if (an != null && bn != null) return (an - bn) * dir;
-        return str(a[field]).localeCompare(str(b[field])) * dir;
-      });
+      if (field === "_health") {
+        rows = rows.slice().sort((a, b) => {
+          const ah = computeProjectHealth(a["Key"]).days, bh = computeProjectHealth(b["Key"]).days;
+          if (ah == null && bh == null) return 0;
+          if (ah == null) return 1;
+          if (bh == null) return -1;
+          return (ah - bh) * dir;
+        });
+      } else {
+        rows = rows.slice().sort((a, b) => {
+          const an = field === "Progress" ? toPercentNumber(a[field]) : parseSortValue(a[field]);
+          const bn = field === "Progress" ? toPercentNumber(b[field]) : parseSortValue(b[field]);
+          if (an != null && bn != null) return (an - bn) * dir;
+          return str(a[field]).localeCompare(str(b[field])) * dir;
+        });
+      }
     }
     const countEl = document.getElementById("projects-filter-count");
     if (countEl) countEl.textContent = (rows.length === total) ? (total + " project" + (total === 1 ? "" : "s")) : ("Showing " + rows.length + " of " + total + " projects");
@@ -1378,6 +1501,7 @@
       td = document.createElement("td"); td.textContent = str(row["Function"]); tr.appendChild(td);
       td = document.createElement("td"); td.textContent = formatPercent(row["Progress"]); tr.appendChild(td);
       td = document.createElement("td"); td.appendChild(pill(str(row["Status"]))); tr.appendChild(td);
+      td = document.createElement("td"); td.appendChild(healthBadge(computeProjectHealth(row["Key"]))); tr.appendChild(td);
       td = document.createElement("td"); td.textContent = str(row["Last Updated"]); tr.appendChild(td);
       td = document.createElement("td"); td.appendChild(rowActions(() => editProjectRow(row), () => deleteProjectRow(row))); tr.appendChild(td);
       tbody.appendChild(tr);
@@ -1506,6 +1630,107 @@
     searchEl.dataset.wired = "1";
     searchEl.addEventListener("input", (e) => { stakeholderFilters.search = e.target.value; render(); });
     if (clearEl) clearEl.addEventListener("click", () => { stakeholderFilters.search = ""; searchEl.value = ""; render(); });
+  })();
+
+  // ======== global search (Projects, Milestones, RAID, Weekly Activities) ========
+  function globalSearch(query) {
+    const q = query.trim().toLowerCase();
+    if (!q) return null;
+    const results = { projects: [], milestones: [], raid: [], weekly: [] };
+    DATA.Portfolio.forEach((r) => {
+      if ([r["Key"], r["Project"], r["Business SPOC"], r["Function"], r["Status"], r["Overview"]].some((v) => str(v).toLowerCase().includes(q))) {
+        results.projects.push(r);
+      }
+    });
+    DATA.Milestones.forEach((r) => {
+      if ([r["Milestone / Phase"], r["Owner"], r["Notes"], r["Status"], projectLabel(r["Project Key"])].some((v) => str(v).toLowerCase().includes(q))) {
+        results.milestones.push(r);
+      }
+    });
+    DATA["RAID Log"].forEach((r) => {
+      if ([r["Type"], r["Description"], r["Owner"], r["Notes"], r["Status"], projectLabel(r["Project Key"])].some((v) => str(v).toLowerCase().includes(q))) {
+        results.raid.push(r);
+      }
+    });
+    DATA["Weekly Activities"].forEach((r) => {
+      if ([r["Activity"], r["Type"], r["Owner"], r["Notes"], r["Status"], projectLabel(r["Project Key"])].some((v) => str(v).toLowerCase().includes(q))) {
+        results.weekly.push(r);
+      }
+    });
+    return results;
+  }
+  function hideGlobalSearch() {
+    const panel = document.getElementById("global-search-results");
+    if (panel) panel.classList.remove("open");
+  }
+  function renderGlobalSearchResults(results) {
+    const panel = document.getElementById("global-search-results");
+    if (!panel) return;
+    panel.innerHTML = "";
+    if (!results) { panel.classList.remove("open"); return; }
+    const total = results.projects.length + results.milestones.length + results.raid.length + results.weekly.length;
+    if (!total) {
+      const empty = document.createElement("div");
+      empty.className = "global-search-empty";
+      empty.textContent = "No matches.";
+      panel.appendChild(empty);
+      panel.classList.add("open");
+      return;
+    }
+    const MAX = 6;
+    function addGroup(label, rows, labelFn, goFn) {
+      if (!rows.length) return;
+      const lbl = document.createElement("div");
+      lbl.className = "global-search-group-label";
+      lbl.textContent = label + " (" + rows.length + ")";
+      panel.appendChild(lbl);
+      rows.slice(0, MAX).forEach((r) => {
+        const item = document.createElement("div");
+        item.className = "global-search-item";
+        item.textContent = labelFn(r);
+        item.addEventListener("click", () => { goFn(r); hideGlobalSearch(); document.getElementById("global-search").value = ""; });
+        panel.appendChild(item);
+      });
+    }
+    addGroup("Projects", results.projects,
+      (r) => r["Key"] + " — " + str(r["Project"]),
+      (r) => { showTab("projects"); openDetail(r["Key"]); });
+    addGroup("Milestones", results.milestones,
+      (r) => projectLabel(r["Project Key"]) + " — " + str(r["Milestone / Phase"]),
+      (r) => {
+        milestoneFilters.project = String(r["Project Key"]);
+        const sel = document.getElementById("milestones-filter-project");
+        if (sel) sel.value = milestoneFilters.project;
+        showTab("milestones"); render();
+      });
+    addGroup("RAID Items", results.raid,
+      (r) => projectLabel(r["Project Key"]) + " — " + str(r["Description"]),
+      (r) => {
+        raidFilters.project = String(r["Project Key"]);
+        const sel = document.getElementById("raid-filter-project");
+        if (sel) sel.value = raidFilters.project;
+        showTab("raid"); render();
+      });
+    addGroup("Weekly Activities", results.weekly,
+      (r) => projectLabel(r["Project Key"]) + " — " + str(r["Activity"]),
+      (r) => {
+        weeklyFilters.project = String(r["Project Key"]);
+        const sel = document.getElementById("weekly-filter-project");
+        if (sel) sel.value = weeklyFilters.project;
+        showTab("weekly"); render();
+      });
+    panel.classList.add("open");
+  }
+  (function wireGlobalSearch() {
+    const input = document.getElementById("global-search");
+    if (!input) return;
+    input.addEventListener("input", (e) => renderGlobalSearchResults(globalSearch(e.target.value)));
+    input.addEventListener("focus", (e) => { if (e.target.value.trim()) renderGlobalSearchResults(globalSearch(e.target.value)); });
+    document.addEventListener("click", (e) => {
+      const wrap = document.getElementById("global-search-wrap");
+      if (wrap && !wrap.contains(e.target)) hideGlobalSearch();
+    });
+    input.addEventListener("keydown", (e) => { if (e.key === "Escape") { hideGlobalSearch(); input.blur(); } });
   })();
 
   // ======== main render ========
