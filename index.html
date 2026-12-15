@@ -87,7 +87,7 @@
   .overlay { position: fixed; inset: 0; background: rgba(11,34,57,0.45); display: none; align-items: flex-start; justify-content: center; padding: 40px 16px; overflow-y: auto; z-index: 50; }
   .lock-overlay { position: fixed; inset: 0; background: linear-gradient(160deg, #0b2239 0%, #163b5c 100%); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 2000; }
   .lock-card { background: #fff; border-radius: 16px; padding: 32px; max-width: 360px; width: 100%; box-shadow: 0 10px 40px rgba(11,34,57,0.35); text-align: center; }
-  .lock-logo { display: block; margin: 0 auto 20px; width: 128px; height: 128px; border-radius: 22px; box-shadow: 0 4px 16px rgba(11,34,57,0.18); }
+  .lock-logo { display: block; margin: 0 auto 20px; width: 160px; height: 160px; object-fit: contain; }
   .lock-card h2 { margin: 0 0 6px; font-size: 20px; color: var(--accent-dark); }
   .lock-card .note { margin: 0 0 18px; }
   .lock-input { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 15px; margin-bottom: 10px; }
@@ -154,7 +154,7 @@
 
 <div id="lock-overlay" class="lock-overlay">
   <div class="lock-card">
-    <img src="icon-192.png" alt="Bupa" class="lock-logo">
+    <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEgAAABJCAMAAACpb5DQAAABUWlDQ1BJQ0MgUHJvZmlsZQAAeJx9kL9LAmEcxj+nhWA2RA0NDTdFwxWiQS0NahBFw2EFatN5/gS1l7uLENr6B4T+gwqa25IGGxsagqgpamtqKmgpeePuDI2oZ3k/PO/Dw5cHApOGELUhoN5wrPRKUs1kc2roGQUFT4Zpi4Sur7v8/f7U+72fvZ11u37//6twoWibwCcQNYXlgKIB+p4jXN4HJqxMNgdKy+Wyzycu530+9zKb6RQo14BqVowCKC+Alh/wywNcr+2avRvc6yPFxtaG2wNMsUwVG0ENgyYqOvE/8vNePsUOgiYWVcpUcFBJILyGIiqrNDCZQ0MlRpQYMXfn3n53vf20vnfwBEsdKeVF31vrwNkChNt9b2YRxkbgqi0My/CsIBAoleD1FEazMH4D4W27FI/510eSMPwo5ds0hA6h25Ly40jK7jEEH+Cy8QUDp2ITOrol5gAAAGBQTFRFNHvO/f7+a5zaS4jTdKLc4+z41uP0r8nqk7fkyNrxWpLWg63gPYDQIm3Ju9LuHWrIgKvfn8Dnf6vgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAcUIN+AAAACB0Uk5T/////////////////////////wAAAAAAAAAAAAAAAACM/EEjAAAC3UlEQVR42u1Yi27rIAyNeT+Tbf//sdc2kIQ2K9uIdKVplpqqEA7YPj5GXeAmW343kBNqzoQrQGJb5mwTFWhJUzhp2YFmrQMK4R4gCSBvAQpg7jmRAn8PkAN7D5AFd55SkSMmo3VdEmRUA6AVujc0jypmv+uWmAGQ6ehUcog4UUQ4b/EB62sgqbvsM1BB27pDOHgfAPU04sUOnUoPUxbiN4BSyaFvDNNHLXpQQyCVD8841rhoY9f82eUwzBrEUEw4zSG1oKMQwYIPopoHPaw1c9Y7+zxUTQyrPynbzNW30xv9AvDHjBzLCFvOT+pHachXMy+B4nraMgjkkiI/08PMGMic68Gd4tXPjIHEOQjBGmNsuJgZA92h2b8AyLprIIqsMd59tZeoU9l1QK0evtoD3MmVh74WpJTuwtP9jPJ8Wg+HNF01SDqw1TSEz4wfhNYcjYhn9kL7XVAOil40SEeuFeWnpyZfDe9NxYunaLords4/NUjAWGvCKYejZ8JBycJE7wp+y7YQ2WugWligFWlrUdgCmegrreAyR6b6g+3ryMtjg8RgY/NJpW3Qs6os4ekmpG9lLQ4d3eWqQWoItJVcIqwbb5rQIcNJSC18hO2XQ3b7Bsn0whOhl2bJqLN2IzJkklyX8WfmiIdKR7ccrbDvIsZTsHENxd1Sdjd6stZyDFdHpJW1vync+xqo8FqVjgIOm1HG0NJaS33tnVKvWlwIxF8BUaDJ6oSSTGPyV4g6KEXYyc2BtnsRjKo/fXodVMQht3fdEZA0Xn5WsbHcDWb1yFPy1CSQt5QaXm5ngJAHIeDdIGEREe+t+hkQMhYJxU7JconChHwfCK8mgLpUCiVRjSCFbR4AJW8ejORJbRF2EaTruUb9eQ0kny81hnuDqfxGemP6yu3nNY+erCXJVRKwoC4kPj/jkWziVhbn2U5rW/OaBdp71yzQrtrTlwgh/+5Hf0B/QP8BCPSs3fln3T9EnBadaqq5CgAAAABJRU5ErkJggg==" alt="Bupa" class="lock-logo">
     <h2 id="lock-title">Bupa PMO System — Locked</h2>
     <p class="note" id="lock-sub">Enter your password to continue.</p>
     <input type="password" id="lock-password" class="lock-input" placeholder="Password" autocomplete="off">
