@@ -2,12 +2,20 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="author" content="Sherif Salah">
+<meta name="theme-color" content="#0079C8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Bupa PMO">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Bupa PMO System</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas-pro/dist/html2canvas-pro.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
   :root {
@@ -79,6 +87,7 @@
   .overlay { position: fixed; inset: 0; background: rgba(11,34,57,0.45); display: none; align-items: flex-start; justify-content: center; padding: 40px 16px; overflow-y: auto; z-index: 50; }
   .lock-overlay { position: fixed; inset: 0; background: linear-gradient(160deg, #0b2239 0%, #163b5c 100%); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 2000; }
   .lock-card { background: #fff; border-radius: 16px; padding: 32px; max-width: 360px; width: 100%; box-shadow: 0 10px 40px rgba(11,34,57,0.35); text-align: center; }
+  .lock-logo { display: block; margin: 0 auto 16px; width: 72px; height: 72px; border-radius: 16px; box-shadow: 0 2px 10px rgba(11,34,57,0.15); }
   .lock-card h2 { margin: 0 0 6px; font-size: 20px; color: var(--accent-dark); }
   .lock-card .note { margin: 0 0 18px; }
   .lock-input { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 15px; margin-bottom: 10px; }
@@ -126,12 +135,26 @@
   table.dash-table th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
   table.dash-table th.sortable:hover { color: var(--accent-dark); }
   table.dash-table th.sortable .sort-arrow { font-size: 10px; margin-left: 3px; color: var(--accent); }
+
+  /* Phone / small-screen layout */
+  @media (max-width: 640px) {
+    .app-header-inner { padding: 8px 12px; gap: 8px; }
+    .profile-text { display: none; }
+    .wrap { padding: 16px 12px 48px; gap: 18px; }
+    h1 { font-size: 22px; }
+    .modal, .lock-card { padding: 18px; border-radius: 12px; }
+    .overlay { padding: 12px 8px; }
+    table.dash-table { font-size: 13px; }
+    table.dash-table th, table.dash-table td { padding: 6px 8px; }
+    .btn, .tab-btn { font-size: 13px; }
+  }
 </style>
 </head>
 <body>
 
 <div id="lock-overlay" class="lock-overlay">
   <div class="lock-card">
+    <img src="icon-192.png" alt="Bupa" class="lock-logo">
     <h2 id="lock-title">Bupa PMO System — Locked</h2>
     <p class="note" id="lock-sub">Enter your password to continue.</p>
     <input type="password" id="lock-password" class="lock-input" placeholder="Password" autocomplete="off">
@@ -275,6 +298,7 @@
         <span class="profile-role">PMO Consultant — Bupa Arabia</span>
       </div>
     </div>
+    <button class="btn" id="header-exit-btn" title="Lock the app">Exit</button>
     <img class="app-header-logo" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEgAAABJCAMAAACpb5DQAAABUWlDQ1BJQ0MgUHJvZmlsZQAAeJx9kL9LAmEcxj+nhWA2RA0NDTdFwxWiQS0NahBFw2EFatN5/gS1l7uLENr6B4T+gwqa25IGGxsagqgpamtqKmgpeePuDI2oZ3k/PO/Dw5cHApOGELUhoN5wrPRKUs1kc2roGQUFT4Zpi4Sur7v8/f7U+72fvZ11u37//6twoWibwCcQNYXlgKIB+p4jXN4HJqxMNgdKy+Wyzycu530+9zKb6RQo14BqVowCKC+Alh/wywNcr+2avRvc6yPFxtaG2wNMsUwVG0ENgyYqOvE/8vNePsUOgiYWVcpUcFBJILyGIiqrNDCZQ0MlRpQYMXfn3n53vf20vnfwBEsdKeVF31vrwNkChNt9b2YRxkbgqi0My/CsIBAoleD1FEazMH4D4W27FI/510eSMPwo5ds0hA6h25Ly40jK7jEEH+Cy8QUDp2ITOrol5gAAAGBQTFRFNHvO/f7+a5zaS4jTdKLc4+z41uP0r8nqk7fkyNrxWpLWg63gPYDQIm3Ju9LuHWrIgKvfn8Dnf6vgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAcUIN+AAAACB0Uk5T/////////////////////////wAAAAAAAAAAAAAAAACM/EEjAAAC3UlEQVR42u1Yi27rIAyNeT+Tbf//sdc2kIQ2K9uIdKVplpqqEA7YPj5GXeAmW343kBNqzoQrQGJb5mwTFWhJUzhp2YFmrQMK4R4gCSBvAQpg7jmRAn8PkAN7D5AFd55SkSMmo3VdEmRUA6AVujc0jypmv+uWmAGQ6ehUcog4UUQ4b/EB62sgqbvsM1BB27pDOHgfAPU04sUOnUoPUxbiN4BSyaFvDNNHLXpQQyCVD8841rhoY9f82eUwzBrEUEw4zSG1oKMQwYIPopoHPaw1c9Y7+zxUTQyrPynbzNW30xv9AvDHjBzLCFvOT+pHachXMy+B4nraMgjkkiI/08PMGMic68Gd4tXPjIHEOQjBGmNsuJgZA92h2b8AyLprIIqsMd59tZeoU9l1QK0evtoD3MmVh74WpJTuwtP9jPJ8Wg+HNF01SDqw1TSEz4wfhNYcjYhn9kL7XVAOil40SEeuFeWnpyZfDe9NxYunaLords4/NUjAWGvCKYejZ8JBycJE7wp+y7YQ2WugWligFWlrUdgCmegrreAyR6b6g+3ryMtjg8RgY/NJpW3Qs6os4ekmpG9lLQ4d3eWqQWoItJVcIqwbb5rQIcNJSC18hO2XQ3b7Bsn0whOhl2bJqLN2IzJkklyX8WfmiIdKR7ccrbDvIsZTsHENxd1Sdjd6stZyDFdHpJW1vync+xqo8FqVjgIOm1HG0NJaS33tnVKvWlwIxF8BUaDJ6oSSTGPyV4g6KEXYyc2BtnsRjKo/fXodVMQht3fdEZA0Xn5WsbHcDWb1yFPy1CSQt5QaXm5ngJAHIeDdIGEREe+t+hkQMhYJxU7JconChHwfCK8mgLpUCiVRjSCFbR4AJW8ejORJbRF2EaTruUb9eQ0kny81hnuDqfxGemP6yu3nNY+erCXJVRKwoC4kPj/jkWziVhbn2U5rW/OaBdp71yzQrtrTlwgh/+5Hf0B/QP8BCPSs3fln3T9EnBadaqq5CgAAAABJRU5ErkJggg==" alt="Bupa">
   </div>
 </header>
@@ -1564,6 +1588,14 @@
   }
 
   document.getElementById("refresh-btn").addEventListener("click", refresh);
+  document.getElementById("header-exit-btn").addEventListener("click", () => {
+    const lockOverlay = document.getElementById("lock-overlay");
+    const pwField = document.getElementById("lock-password");
+    const confirmField = document.getElementById("lock-password-confirm");
+    if (pwField) pwField.value = "";
+    if (confirmField) confirmField.value = "";
+    if (lockOverlay) lockOverlay.style.display = "flex";
+  });
   showTab((location.hash || "#overview").slice(1));
   refresh();
 })();
