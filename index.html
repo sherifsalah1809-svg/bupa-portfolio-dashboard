@@ -71,6 +71,8 @@
   .health-yellow .health-dot { background: #f9a825; }
   .health-red .health-dot { background: #d32f2f; }
   .health-none .health-dot { background: #bbb; }
+  .dep-badge { display: inline-block; margin-top: 2px; font-size: 11px; color: var(--fg-muted); }
+  .dep-badge.dep-late { color: var(--bad); font-weight: 600; }
   .global-search-wrap { position: relative; flex: 1; max-width: 360px; min-width: 180px; }
   .global-search-wrap .filter-input { width: 100%; }
   .global-search-results { display: none; position: absolute; top: 100%; left: 0; right: 0; margin-top: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; max-height: 380px; overflow-y: auto; z-index: 60; box-shadow: 0 8px 24px rgba(11,34,57,0.18); }
@@ -547,6 +549,12 @@
     </div>
 
     <div class="section">
+      <h2>Timeline</h2>
+      <p class="note">Light bar = planned dates. Solid bar = actual dates (where logged). The dashed line marks today.</p>
+      <div class="table-wrap" id="detail-timeline"></div>
+    </div>
+
+    <div class="section">
       <div class="section-head"><h2>RAID Log</h2><button class="btn small primary" id="add-raid-btn">+ Add RAID Item</button></div>
       <div class="table-wrap" id="detail-raid-table"></div>
     </div>
@@ -678,6 +686,39 @@
   function projectLabel(key) {
     const p = DATA.Portfolio.find((r) => str(r["Key"]) === String(key));
     return p ? (p["Key"] + " — " + str(p["Project"])) : str(key);
+  }
+  function milestoneDependencyOptions() {
+    return DATA.Milestones.slice()
+      .sort((a, b) => str(a["Project Key"]).localeCompare(str(b["Project Key"])) || str(a["Milestone / Phase"]).localeCompare(str(b["Milestone / Phase"])))
+      .map((m) => ({ value: m["Row ID"], label: projectLabel(m["Project Key"]) + " — " + str(m["Milestone / Phase"]) }));
+  }
+  function dependencyStatus(dependsOnRowId) {
+    if (!dependsOnRowId) return null;
+    const dep = DATA.Milestones.find((m) => str(m["Row ID"]) === String(dependsOnRowId));
+    if (!dep) return null;
+    const status = str(dep["Status"]);
+    const plannedEnd = parseDate(dep["Planned End"]);
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const overdue = status !== "Completed" && !!plannedEnd && plannedEnd < today;
+    const late = status === "Delayed" || overdue;
+    return { dep, late, label: projectLabel(dep["Project Key"]) + " — " + str(dep["Milestone / Phase"]), status };
+  }
+  function dependencyBadge(dependsOnRowId) {
+    const ds = dependencyStatus(dependsOnRowId);
+    if (!ds) return null;
+    const span = document.createElement("span");
+    span.className = "dep-badge" + (ds.late ? " dep-late" : "");
+    span.title = "Depends on: " + ds.label + " (" + ds.status + ")";
+    span.textContent = ds.late ? "⚠ Dependency late" : "↳ Depends on";
+    return span;
+  }
+  function appendDependencyBadge(td, row) {
+    const badge = dependencyBadge(row["Depends On"]);
+    if (badge) {
+      const div = document.createElement("div");
+      div.appendChild(badge);
+      td.appendChild(div);
+    }
   }
 
   // ======== API ========
@@ -820,6 +861,80 @@
       .attr("width", (d) => x(+d[valueField]))
       .style("fill", (d, i) => COLORS[i % COLORS.length]);
     rows.append("text").attr("class", "bar-count").attr("x", (d) => labelW + x(+d[valueField]) + 6).attr("y", rowH / 2).attr("dy", "0.32em").text((d) => d[valueField]);
+  }
+
+  // --- Per-project Gantt-style timeline (built from Milestone planned/actual dates) ---
+  function renderTimeline(container, milestones) {
+    container.innerHTML = "";
+    if (!milestones.length) {
+      const p = document.createElement("p"); p.className = "empty-note"; p.textContent = "No milestones yet.";
+      container.appendChild(p);
+      return;
+    }
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const allDates = [today];
+    milestones.forEach((m) => {
+      ["Planned Start", "Planned End", "Actual Start", "Actual End"].forEach((k) => {
+        const d = parseDate(m[k]);
+        if (d) allDates.push(d);
+      });
+    });
+    if (allDates.length < 2) {
+      const p = document.createElement("p"); p.className = "empty-note"; p.textContent = "No dated milestones to plot yet.";
+      container.appendChild(p);
+      return;
+    }
+    const minD = new Date(Math.min.apply(null, allDates.map((d) => d.getTime())) - 3 * 86400000);
+    const maxD = new Date(Math.max.apply(null, allDates.map((d) => d.getTime())) + 3 * 86400000);
+
+    const target = document.createElement("div");
+    container.appendChild(target);
+    const svg = d3.select(target).append("svg");
+    const width = container.clientWidth || 600;
+    const rowH = 32;
+    const labelW = Math.min(180, width * 0.3);
+    const barAreaW = Math.max(120, width - labelW - 16);
+    const height = milestones.length * rowH + 24;
+    svg.attr("viewBox", "0 0 " + width + " " + height).attr("height", height);
+
+    const x = d3.scaleTime().domain([minD, maxD]).range([0, barAreaW]);
+
+    const rows = svg.selectAll("g.row").data(milestones).join("g")
+      .attr("class", "row")
+      .attr("transform", (d, i) => "translate(0," + (i * rowH + 18) + ")");
+
+    rows.append("text").attr("class", "bar-label").attr("x", 0).attr("y", 0).attr("dy", "0.32em")
+      .text((d) => str(d["Milestone / Phase"]));
+
+    rows.each(function (d) {
+      const g = d3.select(this);
+      const ps = parseDate(d["Planned Start"]), pe = parseDate(d["Planned End"]);
+      if (ps && pe && pe >= ps) {
+        g.append("rect")
+          .attr("x", labelW + x(ps)).attr("y", -6).attr("height", 10).attr("rx", 3)
+          .attr("width", Math.max(2, x(pe) - x(ps)))
+          .attr("fill", "var(--accent-tint)").attr("stroke", "var(--accent)").attr("stroke-width", 1);
+      }
+      const as = parseDate(d["Actual Start"]), ae = parseDate(d["Actual End"]);
+      const cls = statusClass(str(d["Status"]));
+      const fillColor = cls === "ok" ? "var(--ok)" : cls === "warn" ? "var(--warn)" : cls === "bad" ? "var(--bad)" : "var(--fg-muted)";
+      if (as && ae && ae >= as) {
+        g.append("rect")
+          .attr("x", labelW + x(as)).attr("y", -4).attr("height", 8).attr("rx", 2)
+          .attr("width", Math.max(2, x(ae) - x(as)))
+          .attr("fill", fillColor);
+      } else if (as && !ae) {
+        g.append("rect")
+          .attr("x", labelW + x(as)).attr("y", -4).attr("height", 8).attr("rx", 2)
+          .attr("width", Math.max(2, x(today >= as ? today : as) - x(as)))
+          .attr("fill", fillColor).attr("opacity", 0.65);
+      }
+    });
+
+    svg.append("line")
+      .attr("x1", labelW + x(today)).attr("x2", labelW + x(today))
+      .attr("y1", 2).attr("y2", height - 6)
+      .attr("stroke", "var(--fg-muted)").attr("stroke-dasharray", "4,3").attr("stroke-width", 1);
   }
 
   // ======== tabs ========
@@ -973,6 +1088,7 @@
     { key: "Progress", label: "Progress (%)", type: "percent" },
     { key: "Status", label: "Status", type: "select", options: ["Not Started", "In Progress", "On-Track", "At Risk", "Delayed", "Completed"] },
     { key: "Owner", label: "Owner" },
+    { key: "Depends On", label: "Depends On (Milestone)", type: "select", optionsFn: milestoneDependencyOptions, placeholder: "None", full: true },
     { key: "Notes", label: "Notes", type: "textarea", full: true }
   ];
   const RAID_FIELDS = [
@@ -985,6 +1101,7 @@
     { key: "Status", label: "Status", type: "select", options: ["Open", "Closed"] },
     { key: "Raised", label: "Raised", type: "date" },
     { key: "Due", label: "Due", type: "date" },
+    { key: "Depends On", label: "Depends On (Milestone)", type: "select", optionsFn: milestoneDependencyOptions, placeholder: "None", full: true },
     { key: "Notes", label: "Notes", type: "textarea", full: true }
   ];
   const WEEKLY_FIELDS = [
@@ -1021,16 +1138,17 @@
     const ms = DATA.Milestones.filter((r) => str(r["Project Key"]) === String(currentProjectKey))
       .sort((a, b) => { const da = parseDate(a["Planned Start"]), db = parseDate(b["Planned Start"]); if (!da && !db) return 0; if (!da) return 1; if (!db) return -1; return da - db; });
     renderTable(document.getElementById("detail-milestones-table"), ms, [
-      ["Milestone / Phase", "Milestone"],
+      ["Milestone / Phase", "Milestone", (td, raw, row) => { td.textContent = str(raw); appendDependencyBadge(td, row); }],
       ["Actual Start", "Actual Start"], ["Actual End", "Actual End"],
       ["Progress", "Progress", (td, raw) => { td.textContent = formatPercent(raw); }], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))], ["Owner", "Owner"],
       ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editMilestone(row), () => deleteMilestone(row)))]
     ], "No milestones yet.", { key: "detail-milestones", onSort: renderDetail });
+    renderTimeline(document.getElementById("detail-timeline"), ms);
 
     const raid = DATA["RAID Log"].filter((r) => str(r["Project Key"]) === String(currentProjectKey))
       .sort((a, b) => str(a["Status"]).localeCompare(str(b["Status"])));
     renderTable(document.getElementById("detail-raid-table"), raid, [
-      ["Type", "Type"], ["Description", "Description"], ["Likelihood", "Likelihood"], ["Owner", "Owner"],
+      ["Type", "Type"], ["Description", "Description", (td, raw, row) => { td.textContent = str(raw); appendDependencyBadge(td, row); }], ["Likelihood", "Likelihood"], ["Owner", "Owner"],
       ["Due", "Due"], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))],
       ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editRaid(row), () => deleteRaid(row)))]
     ], "No RAID items yet.", { key: "detail-raid", onSort: renderDetail });
@@ -1107,6 +1225,9 @@
   });
   function editMilestone(row) {
     openForm("Edit Milestone (" + projectLabel(row["Project Key"]) + ")", MILESTONE_FIELDS, row, async (values) => {
+      if (values["Depends On"] && String(values["Depends On"]) === String(row["Row ID"])) {
+        throw new Error("A milestone cannot depend on itself.");
+      }
       await apiUpdate("Milestones", row["Row ID"], values);
       applyUpdateLocal("Milestones", row["Row ID"], values);
       afterLocalChange();
@@ -1774,7 +1895,8 @@
     });
     const msFiltered = filterLinkedRows(msAll, milestoneFilters, ["Milestone / Phase", "Owner", "Notes", "Status"], "milestones-filter-count", "milestone");
     renderTable(document.getElementById("milestones-all-table"), msFiltered, [
-      ["Project Key", "Project", (td, raw) => { td.textContent = projectLabel(raw); }], ["Milestone / Phase", "Milestone"],
+      ["Project Key", "Project", (td, raw) => { td.textContent = projectLabel(raw); }],
+      ["Milestone / Phase", "Milestone", (td, raw, row) => { td.textContent = str(raw); appendDependencyBadge(td, row); }],
       ["Actual Start", "Actual Start"], ["Actual End", "Actual End"],
       ["Progress", "Progress", (td, raw) => { td.textContent = formatPercent(raw); }], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))],
       ["Owner", "Owner"], ["Notes", "Notes"],
@@ -1785,7 +1907,8 @@
     const raidAll = raid.slice().sort((a, b) => str(a["Project Key"]).localeCompare(str(b["Project Key"])));
     const raidFiltered = filterLinkedRows(raidAll, raidFilters, ["Type", "Description", "Owner", "Notes", "Status"], "raid-filter-count", "RAID item");
     renderTable(document.getElementById("raid-all-table"), raidFiltered, [
-      ["Project Key", "Project", (td, raw) => { td.textContent = projectLabel(raw); }], ["Type", "Type"], ["Description", "Description"], ["Likelihood", "Likelihood"],
+      ["Project Key", "Project", (td, raw) => { td.textContent = projectLabel(raw); }], ["Type", "Type"],
+      ["Description", "Description", (td, raw, row) => { td.textContent = str(raw); appendDependencyBadge(td, row); }], ["Likelihood", "Likelihood"],
       ["Owner", "Owner"], ["Due", "Due"], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))], ["Notes", "Notes"],
       ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editRaid(row), () => deleteRaid(row)))]
     ], "No RAID items found.", { key: "raid-all" });
