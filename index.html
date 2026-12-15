@@ -101,6 +101,19 @@
   .profile-name { font-size: 13.5px; font-weight: 600; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .profile-role { font-size: 11.5px; color: var(--fg-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .app-header-logo { height: 34px; width: auto; flex: none; display: block; }
+
+  /* Generic form modal always wins over the detail modal, even when opened from inside it */
+  #form-overlay.open { z-index: 70; }
+
+  /* Projects tab: filter bar + sortable column headers */
+  .filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 2px 0 4px; }
+  .filter-input, .filter-select { font: inherit; font-size: 13px; padding: 6px 9px; border: 1px solid var(--border); border-radius: 6px; background: #fff; color: var(--fg); }
+  .filter-input { flex: 1 1 200px; min-width: 160px; }
+  .filter-select { min-width: 140px; }
+  #projects-filter-count { margin-left: auto; white-space: nowrap; }
+  table.dash-table th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+  table.dash-table th.sortable:hover { color: var(--accent-dark); }
+  table.dash-table th.sortable .sort-arrow { font-size: 10px; margin-left: 3px; color: var(--accent); }
 </style>
 </head>
 <body>
@@ -162,7 +175,15 @@
         <h2>All Projects</h2>
         <button class="btn primary" id="add-project-btn">+ Add Project</button>
       </div>
-      <p class="note">Click a project name to open its Overview, Impacted Systems, Milestones, RAID Log and Weekly Activities.</p>
+      <p class="note">Click a project name to open its Overview, Impacted Systems, Milestones, RAID Log and Weekly Activities. Click a column header to sort.</p>
+      <div class="filter-bar" id="projects-filter-bar">
+        <input type="text" id="projects-search" class="filter-input" placeholder="Search projects…">
+        <select id="projects-filter-function" class="filter-select"><option value="">All Functions</option></select>
+        <select id="projects-filter-status" class="filter-select"><option value="">All Statuses</option></select>
+        <select id="projects-filter-spoc" class="filter-select"><option value="">All SPOCs</option></select>
+        <button class="btn small" id="projects-filter-clear">Clear filters</button>
+        <span class="note" id="projects-filter-count"></span>
+      </div>
       <div class="table-wrap" id="portfolio-table"></div>
     </div>
   </section>
@@ -321,6 +342,21 @@
   }
 
   // ======== API ========
+  const API_TIMEOUT_MS = 30000;
+  async function fetchWithTimeout(url, options, timeoutMs) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs || API_TIMEOUT_MS);
+    try {
+      return await fetch(url, Object.assign({}, options, { signal: controller.signal }));
+    } catch (err) {
+      if (err && err.name === "AbortError") {
+        throw new Error("The request timed out after " + Math.round((timeoutMs || API_TIMEOUT_MS) / 1000) + "s. The spreadsheet backend (Google Apps Script) can be slow to wake up — please try again.");
+      }
+      throw new Error("Network error reaching the backend — check your connection and try again.");
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   async function apiLoadAll() {
     if (READ_ONLY) {
       const [portfolio, milestones, raid, stakeholders, weekly] = await Promise.all([
@@ -330,7 +366,7 @@
       ]);
       return { Portfolio: portfolio, Milestones: milestones, "RAID Log": raid, "Weekly Activities": weekly, Stakeholders: stakeholders };
     }
-    const res = await fetch(APPS_SCRIPT_URL + "?action=list&sheet=all");
+    const res = await fetchWithTimeout(APPS_SCRIPT_URL + "?action=list&sheet=all");
     const json = await res.json();
     if (!json.ok) throw new Error(json.error || "Failed to load data");
     return json.data;
@@ -338,20 +374,20 @@
 
   async function apiCreate(sheet, fields, projectKey) {
     if (READ_ONLY) throw new Error("Editing isn't enabled yet — the Apps Script URL hasn't been configured.");
-    const res = await fetch(APPS_SCRIPT_URL, { method: "POST", body: JSON.stringify({ action: "create", sheet, fields, projectKey }) });
+    const res = await fetchWithTimeout(APPS_SCRIPT_URL, { method: "POST", body: JSON.stringify({ action: "create", sheet, fields, projectKey }) });
     const json = await res.json();
     if (!json.ok) throw new Error(json.error || "Create failed");
     return json.id;
   }
   async function apiUpdate(sheet, id, fields) {
     if (READ_ONLY) throw new Error("Editing isn't enabled yet — the Apps Script URL hasn't been configured.");
-    const res = await fetch(APPS_SCRIPT_URL, { method: "POST", body: JSON.stringify({ action: "update", sheet, id, fields }) });
+    const res = await fetchWithTimeout(APPS_SCRIPT_URL, { method: "POST", body: JSON.stringify({ action: "update", sheet, id, fields }) });
     const json = await res.json();
     if (!json.ok) throw new Error(json.error || "Update failed");
   }
   async function apiDelete(sheet, id, cascade) {
     if (READ_ONLY) throw new Error("Editing isn't enabled yet — the Apps Script URL hasn't been configured.");
-    const res = await fetch(APPS_SCRIPT_URL, { method: "POST", body: JSON.stringify({ action: "delete", sheet, id, cascade: !!cascade }) });
+    const res = await fetchWithTimeout(APPS_SCRIPT_URL, { method: "POST", body: JSON.stringify({ action: "delete", sheet, id, cascade: !!cascade }) });
     const json = await res.json();
     if (!json.ok) throw new Error(json.error || "Delete failed");
   }
@@ -479,15 +515,23 @@
   document.getElementById("form-close").addEventListener("click", closeForm);
   document.getElementById("form-cancel").addEventListener("click", closeForm);
   document.getElementById("form-save").addEventListener("click", async () => {
+    const saveBtn = document.getElementById("form-save");
+    if (saveBtn.disabled) return; // guard against double-submit while a save is already in flight
     const values = {};
     Array.from(formFieldsEl.querySelectorAll("[data-key]")).forEach((input) => { values[input.dataset.key] = input.value; });
     const missing = formSchema.filter((f) => f.required && !str(values[f.key]));
     if (missing.length) { alert("Please fill in: " + missing.map((f) => f.label).join(", ")); return; }
+    const originalLabel = saveBtn.textContent;
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Saving…";
     try {
       await formOnSave(values);
       closeForm();
     } catch (err) {
       alert(err.message || String(err));
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = originalLabel;
     }
   });
 
@@ -711,6 +755,160 @@
     try { await apiDelete("Portfolio", row["Key"], true); await reloadAndRerender(); } catch (err) { alert(err.message); }
   }
 
+  // ======== Projects tab: filters, search, sortable columns ========
+  const projectFilters = { search: "", function: "", status: "", spoc: "" };
+  const projectSort = { field: null, dir: 1 };
+  const PROJECT_TABLE_COLUMNS = [
+    { field: "Key", label: "Key", sortable: true },
+    { field: "Project", label: "Project", sortable: true },
+    { field: "Business SPOC", label: "SPOC", sortable: true },
+    { field: "Function", label: "Function", sortable: true },
+    { field: "Progress", label: "Progress", sortable: true },
+    { field: "Status", label: "Status", sortable: true },
+    { field: "Last Updated", label: "Last Updated", sortable: true },
+    { field: "_slides", label: "Slides", sortable: false },
+    { field: "_actions", label: "", sortable: false }
+  ];
+  function parseSortValue(v) {
+    if (v == null) return null;
+    if (typeof v === "number") return v;
+    const s = str(v);
+    const m = s.match(/^-?\d+(\.\d+)?%?$/);
+    if (m) return parseFloat(s);
+    const d = parseDate(s);
+    return d ? d.getTime() : null;
+  }
+  function fillFilterSelect(id, options) {
+    const sel = document.getElementById(id);
+    if (!sel) return;
+    const current = sel.value;
+    const placeholder = sel.options.length ? sel.options[0].textContent : "";
+    sel.innerHTML = "";
+    const ph = document.createElement("option");
+    ph.value = ""; ph.textContent = placeholder;
+    sel.appendChild(ph);
+    options.forEach((o) => {
+      const opt = document.createElement("option");
+      opt.value = o; opt.textContent = o;
+      sel.appendChild(opt);
+    });
+    if (options.includes(current)) sel.value = current;
+  }
+  function populateProjectFilterOptions() {
+    const functions = Array.from(new Set(DATA.Portfolio.map((r) => str(r["Function"])).filter(Boolean))).sort();
+    const statuses = Array.from(new Set(DATA.Portfolio.map((r) => str(r["Status"])).filter(Boolean))).sort();
+    const spocs = Array.from(new Set(DATA.Portfolio.map((r) => str(r["Business SPOC"])).filter(Boolean))).sort();
+    fillFilterSelect("projects-filter-function", functions);
+    fillFilterSelect("projects-filter-status", statuses);
+    fillFilterSelect("projects-filter-spoc", spocs);
+  }
+  function getFilteredSortedProjects() {
+    let rows = DATA.Portfolio.slice();
+    const total = rows.length;
+    if (projectFilters.function) rows = rows.filter((r) => str(r["Function"]) === projectFilters.function);
+    if (projectFilters.status) rows = rows.filter((r) => str(r["Status"]) === projectFilters.status);
+    if (projectFilters.spoc) rows = rows.filter((r) => str(r["Business SPOC"]) === projectFilters.spoc);
+    if (projectFilters.search) {
+      const q = projectFilters.search.trim().toLowerCase();
+      if (q) {
+        rows = rows.filter((r) => [
+          r["Key"], r["Project"], r["Business SPOC"], r["Function"], r["Status"],
+          r["Epic"], r["Notes / Next Action"], r["Overview"], r["Impacted Systems"]
+        ].some((v) => str(v).toLowerCase().includes(q)));
+      }
+    }
+    if (projectSort.field) {
+      const field = projectSort.field, dir = projectSort.dir;
+      rows = rows.slice().sort((a, b) => {
+        const an = parseSortValue(a[field]), bn = parseSortValue(b[field]);
+        if (an != null && bn != null) return (an - bn) * dir;
+        return str(a[field]).localeCompare(str(b[field])) * dir;
+      });
+    }
+    const countEl = document.getElementById("projects-filter-count");
+    if (countEl) countEl.textContent = (rows.length === total) ? (total + " project" + (total === 1 ? "" : "s")) : ("Showing " + rows.length + " of " + total + " projects");
+    return rows;
+  }
+  function renderProjectsTable() {
+    const el = document.getElementById("portfolio-table");
+    if (!el) return;
+    const rows = getFilteredSortedProjects();
+    el.innerHTML = "";
+    if (!rows.length) {
+      const p = document.createElement("p");
+      p.className = "empty-note";
+      p.textContent = DATA.Portfolio.length ? "No projects match these filters." : "No projects found.";
+      el.appendChild(p);
+      return;
+    }
+    const table = document.createElement("table");
+    table.className = "dash-table";
+    const thead = document.createElement("thead");
+    const htr = document.createElement("tr");
+    PROJECT_TABLE_COLUMNS.forEach((col) => {
+      const th = document.createElement("th");
+      if (col.sortable) {
+        th.className = "sortable";
+        th.textContent = col.label;
+        if (projectSort.field === col.field) {
+          const arrow = document.createElement("span");
+          arrow.className = "sort-arrow";
+          arrow.textContent = projectSort.dir === 1 ? "▲" : "▼";
+          th.appendChild(arrow);
+        }
+        th.addEventListener("click", () => {
+          if (projectSort.field === col.field) projectSort.dir *= -1;
+          else { projectSort.field = col.field; projectSort.dir = 1; }
+          renderProjectsTable();
+        });
+      } else {
+        th.textContent = col.label;
+      }
+      htr.appendChild(th);
+    });
+    thead.appendChild(htr);
+    table.appendChild(thead);
+    const tbody = document.createElement("tbody");
+    rows.forEach((row) => {
+      const tr = document.createElement("tr");
+      let td = document.createElement("td"); td.textContent = str(row["Key"]); tr.appendChild(td);
+      td = document.createElement("td");
+      const linkBtn = document.createElement("button");
+      linkBtn.className = "link-btn"; linkBtn.textContent = str(row["Project"]);
+      linkBtn.onclick = () => openDetail(row["Key"]);
+      td.appendChild(linkBtn); tr.appendChild(td);
+      td = document.createElement("td"); td.textContent = str(row["Business SPOC"]); tr.appendChild(td);
+      td = document.createElement("td"); td.textContent = str(row["Function"]); tr.appendChild(td);
+      td = document.createElement("td"); td.textContent = str(row["Progress"]); tr.appendChild(td);
+      td = document.createElement("td"); td.appendChild(pill(str(row["Status"]))); tr.appendChild(td);
+      td = document.createElement("td"); td.textContent = str(row["Last Updated"]); tr.appendChild(td);
+      td = document.createElement("td"); td.appendChild(slidesLink()); tr.appendChild(td);
+      td = document.createElement("td"); td.appendChild(rowActions(() => editProjectRow(row), () => deleteProjectRow(row))); tr.appendChild(td);
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    el.appendChild(table);
+  }
+  function wireProjectFilterControls() {
+    const searchEl = document.getElementById("projects-search");
+    const fnEl = document.getElementById("projects-filter-function");
+    const statusEl = document.getElementById("projects-filter-status");
+    const spocEl = document.getElementById("projects-filter-spoc");
+    const clearEl = document.getElementById("projects-filter-clear");
+    if (!searchEl || searchEl.dataset.wired) return;
+    searchEl.dataset.wired = "1";
+    searchEl.addEventListener("input", (e) => { projectFilters.search = e.target.value; renderProjectsTable(); });
+    fnEl.addEventListener("change", (e) => { projectFilters.function = e.target.value; renderProjectsTable(); });
+    statusEl.addEventListener("change", (e) => { projectFilters.status = e.target.value; renderProjectsTable(); });
+    spocEl.addEventListener("change", (e) => { projectFilters.spoc = e.target.value; renderProjectsTable(); });
+    clearEl.addEventListener("click", () => {
+      projectFilters.search = ""; projectFilters.function = ""; projectFilters.status = ""; projectFilters.spoc = "";
+      searchEl.value = ""; fnEl.value = ""; statusEl.value = ""; spocEl.value = "";
+      renderProjectsTable();
+    });
+  }
+  wireProjectFilterControls();
+
   // ======== main render ========
   function render() {
     const portfolio = DATA.Portfolio, milestones = DATA.Milestones, raid = DATA["RAID Log"], weekly = DATA["Weekly Activities"], stakeholders = DATA.Stakeholders;
@@ -741,19 +939,8 @@
       ["_slides", "Slides", (td) => td.appendChild(slidesLink())]
     ], "No projects currently At Risk or Delayed.");
 
-    renderTable(document.getElementById("portfolio-table"), portfolio, [
-      ["Key", "Key"],
-      ["Project", "Project", (td, raw, row) => {
-        const btn = document.createElement("button");
-        btn.className = "link-btn"; btn.textContent = str(raw);
-        btn.onclick = () => openDetail(row["Key"]);
-        td.appendChild(btn);
-      }],
-      ["Business SPOC", "SPOC"], ["Function", "Function"], ["Progress", "Progress"],
-      ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))], ["Last Updated", "Last Updated"],
-      ["_slides", "Slides", (td) => td.appendChild(slidesLink())],
-      ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editProjectRow(row), () => deleteProjectRow(row)))]
-    ], "No projects found.");
+    populateProjectFilterOptions();
+    renderProjectsTable();
 
     const msAll = milestones.slice().sort((a, b) => {
       const k = str(a["Project Key"]).localeCompare(str(b["Project Key"])); if (k !== 0) return k;
