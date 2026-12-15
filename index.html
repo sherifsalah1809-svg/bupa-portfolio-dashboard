@@ -823,7 +823,8 @@
     const ms = DATA.Milestones.filter((r) => str(r["Project Key"]) === String(currentProjectKey))
       .sort((a, b) => { const da = parseDate(a["Planned Start"]), db = parseDate(b["Planned Start"]); if (!da && !db) return 0; if (!da) return 1; if (!db) return -1; return da - db; });
     renderTable(document.getElementById("detail-milestones-table"), ms, [
-      ["Milestone / Phase", "Milestone"], ["Planned Start", "Start"], ["Planned End", "End"],
+      ["Milestone / Phase", "Milestone"], ["Planned Start", "Planned Start"], ["Planned End", "Planned End"],
+      ["Actual Start", "Actual Start"], ["Actual End", "Actual End"],
       ["Progress", "Progress", (td, raw) => { td.textContent = formatPercent(raw); }], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))], ["Owner", "Owner"],
       ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editMilestone(row), () => deleteMilestone(row)))]
     ], "No milestones yet.", { key: "detail-milestones", onSort: renderDetail });
@@ -1354,7 +1355,8 @@
     const msFiltered = filterLinkedRows(msAll, milestoneFilters, ["Milestone / Phase", "Owner", "Notes", "Status"], "milestones-filter-count", "milestone");
     renderTable(document.getElementById("milestones-all-table"), msFiltered, [
       ["Project Key", "Project", (td, raw) => { td.textContent = projectLabel(raw); }], ["Milestone / Phase", "Milestone"], ["Planned Start", "Planned Start"],
-      ["Planned End", "Planned End"], ["Progress", "Progress", (td, raw) => { td.textContent = formatPercent(raw); }], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))],
+      ["Planned End", "Planned End"], ["Actual Start", "Actual Start"], ["Actual End", "Actual End"],
+      ["Progress", "Progress", (td, raw) => { td.textContent = formatPercent(raw); }], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))],
       ["Owner", "Owner"], ["Notes", "Notes"],
       ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editMilestone(row), () => deleteMilestone(row)))]
     ], "No milestones found.", { key: "milestones-all" });
