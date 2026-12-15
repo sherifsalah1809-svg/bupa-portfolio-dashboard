@@ -82,7 +82,8 @@
   .modal.wide { max-width: 1000px; }
   .modal-head { display: flex; justify-content: space-between; align-items: center; }
   .modal-head h2 { font-size: 18px; }
-  .modal-close { background: none; border: none; font-size: 20px; cursor: pointer; color: var(--fg-muted); line-height: 1; }
+  .modal-close { background: #f1f5f9; border: 1px solid var(--border); font-size: 18px; width: 32px; height: 32px; min-width: 32px; border-radius: 50%; cursor: pointer; color: var(--fg-muted); line-height: 1; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .modal-close:hover { background: #e2e8f0; color: var(--accent-dark); }
   .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
   .field { display: flex; flex-direction: column; gap: 4px; }
   .field.full { grid-column: 1 / -1; }
@@ -302,7 +303,7 @@
   <div class="modal" id="form-modal">
     <div class="modal-head">
       <h2 id="form-title">Form</h2>
-      <button class="modal-close" id="form-close">&times;</button>
+      <button class="modal-close" id="form-close" title="Close" aria-label="Close">&times;</button>
     </div>
     <div class="form-grid" id="form-fields"></div>
     <div class="modal-actions">
@@ -324,7 +325,7 @@
         <button class="btn" id="detail-export-pdf-btn">Export to PDF</button>
         <button class="btn" id="detail-edit-btn">Edit Project</button>
         <button class="btn danger" id="detail-delete-btn">Delete Project</button>
-        <button class="modal-close" id="detail-close">&times;</button>
+        <button class="modal-close" id="detail-close" title="Close" aria-label="Close">&times;</button>
       </div>
     </div>
 
