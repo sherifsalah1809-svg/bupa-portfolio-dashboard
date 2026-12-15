@@ -552,12 +552,6 @@
     </div>
 
     <div class="section">
-      <h2>Timeline</h2>
-      <p class="note">Light bar = planned dates. Solid bar = actual dates (where logged). The dashed line marks today.</p>
-      <div class="table-wrap" id="detail-timeline"></div>
-    </div>
-
-    <div class="section">
       <div class="section-head"><h2>RAID Log</h2><button class="btn small primary" id="add-raid-btn">+ Add RAID Item</button></div>
       <div class="table-wrap" id="detail-raid-table"></div>
     </div>
@@ -866,80 +860,6 @@
     rows.append("text").attr("class", "bar-count").attr("x", (d) => labelW + x(+d[valueField]) + 6).attr("y", rowH / 2).attr("dy", "0.32em").text((d) => d[valueField]);
   }
 
-  // --- Per-project Gantt-style timeline (built from Milestone planned/actual dates) ---
-  function renderTimeline(container, milestones) {
-    container.innerHTML = "";
-    if (!milestones.length) {
-      const p = document.createElement("p"); p.className = "empty-note"; p.textContent = "No milestones yet.";
-      container.appendChild(p);
-      return;
-    }
-    const today = new Date(); today.setHours(0, 0, 0, 0);
-    const allDates = [today];
-    milestones.forEach((m) => {
-      ["Planned Start", "Planned End", "Actual Start", "Actual End"].forEach((k) => {
-        const d = parseDate(m[k]);
-        if (d) allDates.push(d);
-      });
-    });
-    if (allDates.length < 2) {
-      const p = document.createElement("p"); p.className = "empty-note"; p.textContent = "No dated milestones to plot yet.";
-      container.appendChild(p);
-      return;
-    }
-    const minD = new Date(Math.min.apply(null, allDates.map((d) => d.getTime())) - 3 * 86400000);
-    const maxD = new Date(Math.max.apply(null, allDates.map((d) => d.getTime())) + 3 * 86400000);
-
-    const target = document.createElement("div");
-    container.appendChild(target);
-    const svg = d3.select(target).append("svg");
-    const width = container.clientWidth || 600;
-    const rowH = 32;
-    const labelW = Math.min(180, width * 0.3);
-    const barAreaW = Math.max(120, width - labelW - 16);
-    const height = milestones.length * rowH + 24;
-    svg.attr("viewBox", "0 0 " + width + " " + height).attr("height", height);
-
-    const x = d3.scaleTime().domain([minD, maxD]).range([0, barAreaW]);
-
-    const rows = svg.selectAll("g.row").data(milestones).join("g")
-      .attr("class", "row")
-      .attr("transform", (d, i) => "translate(0," + (i * rowH + 18) + ")");
-
-    rows.append("text").attr("class", "bar-label").attr("x", 0).attr("y", 0).attr("dy", "0.32em")
-      .text((d) => str(d["Milestone / Phase"]));
-
-    rows.each(function (d) {
-      const g = d3.select(this);
-      const ps = parseDate(d["Planned Start"]), pe = parseDate(d["Planned End"]);
-      if (ps && pe && pe >= ps) {
-        g.append("rect")
-          .attr("x", labelW + x(ps)).attr("y", -6).attr("height", 10).attr("rx", 3)
-          .attr("width", Math.max(2, x(pe) - x(ps)))
-          .attr("fill", "var(--accent-tint)").attr("stroke", "var(--accent)").attr("stroke-width", 1);
-      }
-      const as = parseDate(d["Actual Start"]), ae = parseDate(d["Actual End"]);
-      const cls = statusClass(str(d["Status"]));
-      const fillColor = cls === "ok" ? "var(--ok)" : cls === "warn" ? "var(--warn)" : cls === "bad" ? "var(--bad)" : "var(--fg-muted)";
-      if (as && ae && ae >= as) {
-        g.append("rect")
-          .attr("x", labelW + x(as)).attr("y", -4).attr("height", 8).attr("rx", 2)
-          .attr("width", Math.max(2, x(ae) - x(as)))
-          .attr("fill", fillColor);
-      } else if (as && !ae) {
-        g.append("rect")
-          .attr("x", labelW + x(as)).attr("y", -4).attr("height", 8).attr("rx", 2)
-          .attr("width", Math.max(2, x(today >= as ? today : as) - x(as)))
-          .attr("fill", fillColor).attr("opacity", 0.65);
-      }
-    });
-
-    svg.append("line")
-      .attr("x1", labelW + x(today)).attr("x2", labelW + x(today))
-      .attr("y1", 2).attr("y2", height - 6)
-      .attr("stroke", "var(--fg-muted)").attr("stroke-dasharray", "4,3").attr("stroke-width", 1);
-  }
-
   // ======== tabs ========
   const tabButtons = Array.from(document.querySelectorAll(".tab-btn"));
   const panels = {};
@@ -1202,7 +1122,6 @@
       ["Status", "Status", (td, raw, row) => td.appendChild(editableStatusPill(row, raw, MILESTONE_STATUS_OPTIONS, "Milestones"))], ["Owner", "Owner"],
       ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editMilestone(row), () => deleteMilestone(row)))]
     ], "No milestones yet.", { key: "detail-milestones", onSort: renderDetail });
-    renderTimeline(document.getElementById("detail-timeline"), ms);
 
     const raid = DATA["RAID Log"].filter((r) => str(r["Project Key"]) === String(currentProjectKey))
       .sort((a, b) => str(a["Status"]).localeCompare(str(b["Status"])));
