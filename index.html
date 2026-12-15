@@ -73,6 +73,9 @@
   .health-none .health-dot { background: #bbb; }
   .dep-badge { display: inline-block; margin-top: 2px; font-size: 11px; color: var(--fg-muted); }
   .dep-badge.dep-late { color: var(--bad); font-weight: 600; }
+  .status-pill.editable-pill { cursor: pointer; }
+  .status-pill.editable-pill:hover { filter: brightness(0.92); }
+  .inline-status-select { font-size: 12px; padding: 2px 4px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--fg); }
   .global-search-wrap { position: relative; flex: 1; max-width: 360px; min-width: 180px; }
   .global-search-wrap .filter-input { width: 100%; }
   .global-search-results { display: none; position: absolute; top: 100%; left: 0; right: 0; margin-top: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; max-height: 380px; overflow-y: auto; z-index: 60; box-shadow: 0 8px 24px rgba(11,34,57,0.18); }
@@ -1113,6 +1116,61 @@
     { key: "Status", label: "Status", type: "select", options: ["Planned", "In Progress", "Partial Completed", "Completed"] },
     { key: "Notes", label: "Notes", type: "textarea", full: true }
   ];
+  const MILESTONE_STATUS_OPTIONS = ["Not Started", "In Progress", "On-Track", "At Risk", "Delayed", "Completed"];
+  const RAID_STATUS_OPTIONS = ["Open", "Closed"];
+  const WEEKLY_STATUS_OPTIONS = ["Planned", "In Progress", "Partial Completed", "Completed"];
+
+  // --- Inline Status editing: click a status pill in a table to change it without opening the full edit modal ---
+  function editableStatusPill(row, value, statusOptions, sheet) {
+    const wrap = document.createElement("div");
+    const idField = ID_FIELD[sheet];
+    const id = row[idField];
+    function showPill() {
+      wrap.innerHTML = "";
+      const pillEl = pill(str(value));
+      pillEl.classList.add("editable-pill");
+      pillEl.title = "Click to change status";
+      pillEl.tabIndex = 0;
+      pillEl.addEventListener("click", (e) => { e.stopPropagation(); showSelect(); });
+      pillEl.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showSelect(); } });
+      wrap.appendChild(pillEl);
+    }
+    function showSelect() {
+      wrap.innerHTML = "";
+      const select = document.createElement("select");
+      select.className = "inline-status-select";
+      statusOptions.forEach((o) => {
+        const optEl = document.createElement("option");
+        optEl.value = o; optEl.textContent = o;
+        if (o === str(value)) optEl.selected = true;
+        select.appendChild(optEl);
+      });
+      wrap.appendChild(select);
+      select.addEventListener("click", (e) => e.stopPropagation());
+      select.focus();
+      let done = false;
+      async function finish(save) {
+        if (done) return; done = true;
+        if (save && select.value !== str(value)) {
+          select.disabled = true;
+          try {
+            await apiUpdate(sheet, id, { Status: select.value });
+            applyUpdateLocal(sheet, id, { Status: select.value });
+            afterLocalChange();
+            return; // afterLocalChange() re-renders every table, including this cell
+          } catch (err) {
+            alert(err.message || String(err));
+          }
+        }
+        showPill();
+      }
+      select.addEventListener("change", () => finish(true));
+      select.addEventListener("blur", () => finish(false));
+      select.addEventListener("keydown", (e) => { if (e.key === "Escape") finish(false); });
+    }
+    showPill();
+    return wrap;
+  }
 
   // ======== project detail modal ========
   const detailOverlay = document.getElementById("detail-overlay");
@@ -1140,7 +1198,8 @@
     renderTable(document.getElementById("detail-milestones-table"), ms, [
       ["Milestone / Phase", "Milestone", (td, raw, row) => { td.textContent = str(raw); appendDependencyBadge(td, row); }],
       ["Actual Start", "Actual Start"], ["Actual End", "Actual End"],
-      ["Progress", "Progress", (td, raw) => { td.textContent = formatPercent(raw); }], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))], ["Owner", "Owner"],
+      ["Progress", "Progress", (td, raw) => { td.textContent = formatPercent(raw); }],
+      ["Status", "Status", (td, raw, row) => td.appendChild(editableStatusPill(row, raw, MILESTONE_STATUS_OPTIONS, "Milestones"))], ["Owner", "Owner"],
       ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editMilestone(row), () => deleteMilestone(row)))]
     ], "No milestones yet.", { key: "detail-milestones", onSort: renderDetail });
     renderTimeline(document.getElementById("detail-timeline"), ms);
@@ -1149,7 +1208,7 @@
       .sort((a, b) => str(a["Status"]).localeCompare(str(b["Status"])));
     renderTable(document.getElementById("detail-raid-table"), raid, [
       ["Type", "Type"], ["Description", "Description", (td, raw, row) => { td.textContent = str(raw); appendDependencyBadge(td, row); }], ["Likelihood", "Likelihood"], ["Owner", "Owner"],
-      ["Due", "Due"], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))],
+      ["Due", "Due"], ["Status", "Status", (td, raw, row) => td.appendChild(editableStatusPill(row, raw, RAID_STATUS_OPTIONS, "RAID Log"))],
       ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editRaid(row), () => deleteRaid(row)))]
     ], "No RAID items yet.", { key: "detail-raid", onSort: renderDetail });
 
@@ -1157,7 +1216,7 @@
       .sort((a, b) => { const da = parseDate(a["Date"]), db = parseDate(b["Date"]); if (!da && !db) return 0; if (!da) return 1; if (!db) return -1; return db - da; });
     renderTable(document.getElementById("detail-weekly-table"), wk, [
       ["Activity", "Activity"], ["Type", "Type"], ["Owner", "Owner"], ["Date", "Date"],
-      ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))],
+      ["Status", "Status", (td, raw, row) => td.appendChild(editableStatusPill(row, raw, WEEKLY_STATUS_OPTIONS, "Weekly Activities"))],
       ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editWeekly(row), () => deleteWeekly(row)))]
     ], "No weekly activities yet.", { key: "detail-weekly", onSort: renderDetail });
   }
@@ -1621,7 +1680,7 @@
       td = document.createElement("td"); td.textContent = str(row["Business SPOC"]); tr.appendChild(td);
       td = document.createElement("td"); td.textContent = str(row["Function"]); tr.appendChild(td);
       td = document.createElement("td"); td.textContent = formatPercent(row["Progress"]); tr.appendChild(td);
-      td = document.createElement("td"); td.appendChild(pill(str(row["Status"]))); tr.appendChild(td);
+      td = document.createElement("td"); td.appendChild(editableStatusPill(row, row["Status"], STATUS_ORDER, "Portfolio")); tr.appendChild(td);
       td = document.createElement("td"); td.appendChild(healthBadge(computeProjectHealth(row["Key"]))); tr.appendChild(td);
       td = document.createElement("td"); td.textContent = str(row["Last Updated"]); tr.appendChild(td);
       td = document.createElement("td"); td.appendChild(rowActions(() => editProjectRow(row), () => deleteProjectRow(row))); tr.appendChild(td);
@@ -1879,7 +1938,7 @@
     const attentionRows = portfolio.filter((r) => ["At Risk", "Delayed"].includes(str(r["Status"]))).sort((a, b) => str(a["Key"]).localeCompare(str(b["Key"])));
     renderTable(document.getElementById("attention-table"), attentionRows, [
       ["Key", "Key", (td, raw) => renderKeyCell(td, raw)], ["Project", "Project"], ["Business SPOC", "SPOC"],
-      ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))],
+      ["Status", "Status", (td, raw, row) => td.appendChild(editableStatusPill(row, raw, STATUS_ORDER, "Portfolio"))],
       ["Progress", "Progress", (td, raw) => { td.textContent = formatPercent(raw); }], ["Notes / Next Action", "Next Action"],
       ["_slides", "Slides", (td, raw, r) => td.appendChild(slidesLink(r))]
     ], "No projects currently At Risk or Delayed.", { key: "attention" });
@@ -1898,7 +1957,8 @@
       ["Project Key", "Project", (td, raw) => { td.textContent = projectLabel(raw); }],
       ["Milestone / Phase", "Milestone", (td, raw, row) => { td.textContent = str(raw); appendDependencyBadge(td, row); }],
       ["Actual Start", "Actual Start"], ["Actual End", "Actual End"],
-      ["Progress", "Progress", (td, raw) => { td.textContent = formatPercent(raw); }], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))],
+      ["Progress", "Progress", (td, raw) => { td.textContent = formatPercent(raw); }],
+      ["Status", "Status", (td, raw, row) => td.appendChild(editableStatusPill(row, raw, MILESTONE_STATUS_OPTIONS, "Milestones"))],
       ["Owner", "Owner"], ["Notes", "Notes"],
       ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editMilestone(row), () => deleteMilestone(row)))]
     ], "No milestones found.", { key: "milestones-all" });
@@ -1909,7 +1969,8 @@
     renderTable(document.getElementById("raid-all-table"), raidFiltered, [
       ["Project Key", "Project", (td, raw) => { td.textContent = projectLabel(raw); }], ["Type", "Type"],
       ["Description", "Description", (td, raw, row) => { td.textContent = str(raw); appendDependencyBadge(td, row); }], ["Likelihood", "Likelihood"],
-      ["Owner", "Owner"], ["Due", "Due"], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))], ["Notes", "Notes"],
+      ["Owner", "Owner"], ["Due", "Due"],
+      ["Status", "Status", (td, raw, row) => td.appendChild(editableStatusPill(row, raw, RAID_STATUS_OPTIONS, "RAID Log"))], ["Notes", "Notes"],
       ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editRaid(row), () => deleteRaid(row)))]
     ], "No RAID items found.", { key: "raid-all" });
 
@@ -1917,7 +1978,8 @@
     const weeklyFiltered = filterLinkedRows(weekly, weeklyFilters, ["Activity", "Owner", "Notes", "Status"], "weekly-filter-count", "activity");
     renderTable(document.getElementById("weekly-table"), weeklyFiltered, [
       ["Project Key", "Project", (td, raw) => { td.textContent = projectLabel(raw); }], ["Activity", "Activity"], ["Type", "Type"], ["Owner", "Owner"],
-      ["Date", "Date"], ["Status", "Status", (td, raw) => td.appendChild(pill(str(raw)))], ["Notes", "Notes"],
+      ["Date", "Date"],
+      ["Status", "Status", (td, raw, row) => td.appendChild(editableStatusPill(row, raw, WEEKLY_STATUS_OPTIONS, "Weekly Activities"))], ["Notes", "Notes"],
       ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editWeekly(row), () => deleteWeekly(row)))]
     ], "No weekly activities found.", { key: "weekly-all" });
 
