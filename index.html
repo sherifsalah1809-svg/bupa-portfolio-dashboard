@@ -7,6 +7,8 @@
 <title>Bupa PMO System</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
   :root {
     color-scheme: light;
@@ -319,6 +321,7 @@
         <div class="detail-sub" id="detail-sub"></div>
       </div>
       <div style="display:flex; gap:8px;">
+        <button class="btn" id="detail-export-pdf-btn">Export to PDF</button>
         <button class="btn" id="detail-edit-btn">Edit Project</button>
         <button class="btn danger" id="detail-delete-btn">Delete Project</button>
         <button class="modal-close" id="detail-close">&times;</button>
@@ -986,6 +989,49 @@
   document.querySelectorAll(".export-excel-btn").forEach((btn) => {
     btn.addEventListener("click", () => exportTableToExcel(btn.dataset.table, btn.dataset.name));
   });
+
+  // --- Export project detail view (Overview, Impacted Systems, Milestones, RAID, Weekly Activities) to PDF ---
+  async function exportProjectToPDF() {
+    const btn = document.getElementById("detail-export-pdf-btn");
+    const modal = document.getElementById("detail-modal");
+    if (!modal || typeof html2canvas === "undefined" || !window.jspdf) {
+      alert("PDF export isn't available right now — try reloading the page.");
+      return;
+    }
+    const actionsRow = modal.querySelector(".detail-head > div:last-child");
+    const originalLabel = btn.textContent;
+    btn.disabled = true; btn.textContent = "Exporting…";
+    if (actionsRow) actionsRow.style.visibility = "hidden";
+    try {
+      const canvas = await html2canvas(modal, { scale: 2, backgroundColor: "#ffffff", useCORS: true });
+      const imgData = canvas.toDataURL("image/png");
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      const imgWidth = pageWidth;
+      const imgHeight = (canvas.height * imgWidth) / canvas.width;
+      let heightLeft = imgHeight;
+      let position = 0;
+      pdf.addImage(imgData, "PNG", 0, position, imgWidth, imgHeight);
+      heightLeft -= pageHeight;
+      while (heightLeft > 0) {
+        position = heightLeft - imgHeight;
+        pdf.addPage();
+        pdf.addImage(imgData, "PNG", 0, position, imgWidth, imgHeight);
+        heightLeft -= pageHeight;
+      }
+      const p = DATA.Portfolio.find((r) => str(r["Key"]) === String(currentProjectKey));
+      const name = p ? (p["Key"] + " - " + str(p["Project"])) : "Project";
+      pdf.save(name.replace(/[^A-Za-z0-9 _-]/g, "") + ".pdf");
+    } catch (err) {
+      alert("PDF export failed: " + (err && err.message ? err.message : err));
+    } finally {
+      if (actionsRow) actionsRow.style.visibility = "";
+      btn.disabled = false; btn.textContent = originalLabel;
+    }
+  }
+  document.getElementById("detail-export-pdf-btn").addEventListener("click", exportProjectToPDF);
 
   // --- Project CRUD ---
   document.getElementById("add-project-btn").addEventListener("click", () => {
