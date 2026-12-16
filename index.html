@@ -311,7 +311,7 @@
     <button class="tab-btn" data-tab="projects" role="tab">Projects</button>
     <button class="tab-btn" data-tab="milestones" role="tab" style="display:none">Milestones</button>
     <button class="tab-btn" data-tab="raid" role="tab">RAID Log</button>
-    <button class="tab-btn" data-tab="weekly" role="tab">Weekly Activities</button>
+    <button class="tab-btn" data-tab="weekly" role="tab" style="display:none">Weekly Activities</button>
     <button class="tab-btn" data-tab="weekly-updates" role="tab">Weekly Updates</button>
     <button class="tab-btn" data-tab="project-plan" role="tab">Project Plan</button>
     <button class="tab-btn" data-tab="stakeholders" role="tab">Stakeholders</button>
@@ -386,12 +386,15 @@
   <section id="tab-raid" class="tab-panel">
     <div class="section">
       <div class="section-head">
-        <h2>RAID Log</h2>
-        <button class="btn primary" id="add-raid-all-btn">+ Add RAID Item</button>
+        <h2>RAID Log &amp; Activities</h2>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button class="btn primary" id="add-raid-all-btn">+ Add RAID Item</button>
+          <button class="btn primary" id="add-weekly-all-btn">+ Add Activity</button>
+        </div>
       </div>
-      <p class="note">Pick the project from the dropdown when adding. You can also manage a single project's RAID items from its detail view under the Projects tab.</p>
+      <p class="note">RAID items and weekly activities together, in one list — activities are tagged with Type "Activity". Pick the project from the dropdown when adding. You can also manage a single project's RAID items and weekly activities from its detail view under the Projects tab.</p>
       <div class="filter-bar" id="raid-filter-bar">
-        <input type="text" id="raid-search" class="filter-input" placeholder="Search RAID log…">
+        <input type="text" id="raid-search" class="filter-input" placeholder="Search RAID log &amp; activities…">
         <select id="raid-filter-project" class="filter-select"><option value="">All Projects</option></select>
         <select id="raid-filter-function" class="filter-select"><option value="">All Functions</option></select>
         <button class="btn small" id="raid-filter-clear">Clear filters</button>
@@ -401,14 +404,12 @@
     </div>
   </section>
 
-  <section id="tab-weekly" class="tab-panel">
+  <section id="tab-weekly" class="tab-panel" style="display:none">
     <div class="section">
       <div class="section-head">
         <h2>Weekly Activities</h2>
-        <button class="btn primary" id="add-weekly-all-btn">+ Add Activity</button>
       </div>
-      <p class="note">Pick the project from the dropdown when adding. You can also manage a single project's weekly activities from its detail view under the Projects tab.</p>
-      <div class="filter-bar" id="weekly-filter-bar">
+      <div class="filter-bar" id="weekly-filter-bar" style="display:none">
         <input type="text" id="weekly-search" class="filter-input" placeholder="Search weekly activities…">
         <select id="weekly-filter-project" class="filter-select"><option value="">All Projects</option></select>
         <select id="weekly-filter-function" class="filter-select"><option value="">All Functions</option></select>
@@ -1868,10 +1869,10 @@
     addGroup("Weekly Activities", results.weekly,
       (r) => projectLabel(r["Project Key"]) + " — " + str(r["Activity"]),
       (r) => {
-        weeklyFilters.project = String(r["Project Key"]);
-        const sel = document.getElementById("weekly-filter-project");
-        if (sel) sel.value = weeklyFilters.project;
-        showTab("weekly"); render();
+        raidFilters.project = String(r["Project Key"]);
+        const sel = document.getElementById("raid-filter-project");
+        if (sel) sel.value = raidFilters.project;
+        showTab("raid"); render();
       });
     panel.classList.add("open");
   }
@@ -1947,24 +1948,26 @@
     ], "No milestones found.", { key: "milestones-all" });
 
     populateLinkedFilterOptions("raid");
-    const raidAll = raid.slice().sort((a, b) => str(a["Project Key"]).localeCompare(str(b["Project Key"])));
-    const raidFiltered = filterLinkedRows(raidAll, raidFilters, ["Type", "Description", "Owner", "Notes", "Status"], "raid-filter-count", "RAID item");
+    const raidMapped = raid.map((r) => Object.assign({}, r, { _source: "RAID Log", _orig: r }));
+    const weeklyMapped = weekly.map((r) => ({
+      "Row ID": r["Row ID"], "Project Key": r["Project Key"], "Type": "Activity",
+      "Description": r["Activity"], "Likelihood": "", "Owner": r["Owner"], "Due": r["Date"],
+      "Status": r["Status"], "Notes": r["Notes"], _source: "Weekly Activities", _orig: r
+    }));
+    const raidAll = raidMapped.concat(weeklyMapped).sort((a, b) => str(a["Project Key"]).localeCompare(str(b["Project Key"])));
+    const raidFiltered = filterLinkedRows(raidAll, raidFilters, ["Type", "Description", "Owner", "Notes", "Status"], "raid-filter-count", "RAID item / activity");
     renderTable(document.getElementById("raid-all-table"), raidFiltered, [
       ["Project Key", "Project", (td, raw) => { td.textContent = projectLabel(raw); }], ["Type", "Type"],
       ["Description", "Description", (td, raw, row) => { td.textContent = str(raw); appendDependencyBadge(td, row); }], ["Likelihood", "Likelihood"],
       ["Owner", "Owner"], ["Due", "Due"],
-      ["Status", "Status", (td, raw, row) => td.appendChild(editableStatusPill(row, raw, RAID_STATUS_OPTIONS, "RAID Log"))], ["Notes", "Notes"],
-      ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editRaid(row), () => deleteRaid(row)))]
-    ], "No RAID items found.", { key: "raid-all" });
-
-    populateLinkedFilterOptions("weekly");
-    const weeklyFiltered = filterLinkedRows(weekly, weeklyFilters, ["Activity", "Owner", "Notes", "Status"], "weekly-filter-count", "activity");
-    renderTable(document.getElementById("weekly-table"), weeklyFiltered, [
-      ["Project Key", "Project", (td, raw) => { td.textContent = projectLabel(raw); }], ["Activity", "Activity"], ["Type", "Type"], ["Owner", "Owner"],
-      ["Date", "Date"],
-      ["Status", "Status", (td, raw, row) => td.appendChild(editableStatusPill(row, raw, WEEKLY_STATUS_OPTIONS, "Weekly Activities"))], ["Notes", "Notes"],
-      ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editWeekly(row), () => deleteWeekly(row)))]
-    ], "No weekly activities found.", { key: "weekly-all" });
+      ["Status", "Status", (td, raw, row) => td.appendChild(editableStatusPill(row, raw,
+        row._source === "Weekly Activities" ? WEEKLY_STATUS_OPTIONS : RAID_STATUS_OPTIONS,
+        row._source === "Weekly Activities" ? "Weekly Activities" : "RAID Log"))], ["Notes", "Notes"],
+      ["_actions", "", (td, _, row) => td.appendChild(rowActions(
+        () => row._source === "Weekly Activities" ? editWeekly(row._orig) : editRaid(row._orig),
+        () => row._source === "Weekly Activities" ? deleteWeekly(row._orig) : deleteRaid(row._orig)
+      ))]
+    ], "No RAID items or activities found.", { key: "raid-all" });
 
     const stakeholdersFiltered = filterStakeholderRows(stakeholders, ["Name", "Organization / Role", "Project(s)", "Notes"]);
     renderTable(document.getElementById("stakeholders-table"), stakeholdersFiltered, [
