@@ -424,7 +424,7 @@
       <div class="section-head">
         <h2>Weekly Updates</h2>
       </div>
-      <p class="note">Each project's weekly status deck. Edit a project to set or change its Slides URL. Click Generate Slide to queue a refreshed, timestamped status slide — picked up and emailed to you within the hour.</p>
+      <p class="note">Each project's weekly status deck. Edit a project to set or change its Slides URL. Click Generate Slide to queue a refreshed, timestamped status slide — picked up and emailed to you within the hour. "Last Generated" shows whether the latest request is still pending, finished (with a link to the file), or failed; reload the page to see it update.</p>
       <div class="filter-bar" id="weekly-updates-filter-bar">
         <input type="text" id="weekly-updates-search" class="filter-input" placeholder="Search weekly updates…">
         <select id="weekly-updates-filter-project" class="filter-select"><option value="">All Projects</option></select>
@@ -627,10 +627,66 @@
     a.textContent = "Open deck";
     return a;
   }
+  function latestSlideRequest(key) {
+    const rows = (DATA["Slide Requests"] || []).filter((r) => str(r["Project Key"]) === String(key));
+    if (!rows.length) return null;
+    return rows.slice().sort((a, b) => str(b["Requested At"]).localeCompare(str(a["Requested At"])))[0];
+  }
+  function slideRequestStatusClass(s) {
+    if (s === "Done") return "ok";
+    if (s === "Pending") return "warn";
+    if (s === "Failed") return "bad";
+    return "neutral";
+  }
+  function slideStatusCell(row) {
+    const wrap = document.createElement("div");
+    const req = latestSlideRequest(row["Key"]);
+    if (!req) {
+      const span = document.createElement("span");
+      span.className = "note"; span.textContent = "Not yet generated";
+      wrap.appendChild(span);
+      return wrap;
+    }
+    const status = str(req["Status"]) || "Pending";
+    const badge = document.createElement("span");
+    badge.className = "status-pill " + slideRequestStatusClass(status);
+    badge.textContent = status;
+    wrap.appendChild(badge);
+    const detail = document.createElement("div");
+    detail.className = "note";
+    detail.style.marginTop = "4px";
+    if (status === "Done") {
+      const link = str(req["File Link"]);
+      const completed = str(req["Completed At"]);
+      if (link) {
+        const a = document.createElement("a");
+        a.href = link; a.target = "_blank"; a.rel = "noopener"; a.className = "slides-link";
+        a.textContent = str(req["File Name"]) || "Open file";
+        detail.appendChild(a);
+        if (completed) {
+          const time = document.createElement("span");
+          time.textContent = " — " + completed;
+          detail.appendChild(time);
+        }
+      } else if (completed) {
+        detail.textContent = "Completed " + completed;
+      }
+    } else if (status === "Failed") {
+      detail.textContent = str(req["Completed At"]) ? ("Failed " + str(req["Completed At"])) : "Failed — try again";
+    } else {
+      detail.textContent = "Requested " + str(req["Requested At"]);
+    }
+    wrap.appendChild(detail);
+    return wrap;
+  }
   function generateSlideButton(row) {
     const btn = document.createElement("button");
     btn.className = "btn small";
-    btn.textContent = "Generate Slide";
+    const req = latestSlideRequest(row["Key"]);
+    const isPending = !!req && str(req["Status"]) === "Pending";
+    const isDone = !!req && str(req["Status"]) === "Done";
+    btn.textContent = isPending ? "Pending…" : (isDone ? "Regenerate Slide" : "Generate Slide");
+    btn.disabled = isPending;
     btn.title = "Queue a refreshed, timestamped status slide for this project — checked and emailed to you hourly.";
     btn.addEventListener("click", async (e) => {
       e.stopPropagation();
@@ -641,7 +697,7 @@
       try {
         await apiCreate("Slide Requests", {}, str(row["Key"]));
         btn.textContent = "Requested ✓ " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-        setTimeout(() => { btn.textContent = originalText; btn.disabled = false; }, 15000);
+        setTimeout(() => { btn.textContent = "Pending…"; }, 15000);
       } catch (err) {
         alert(err.message || String(err));
         btn.textContent = originalText;
@@ -1921,7 +1977,8 @@
     renderTable(document.getElementById("weekly-updates-table"), weeklyUpdatesFiltered, [
       ["Key", "Key", (td, raw) => { td.textContent = str(raw); }], ["Project", "Project"],
       ["_slides", "Slides", (td, raw, r) => td.appendChild(slidesLink(r))],
-      ["_generate", "Status Slide", (td, raw, r) => td.appendChild(generateSlideButton(r))]
+      ["_generate", "Status Slide", (td, raw, r) => td.appendChild(generateSlideButton(r))],
+      ["_slide_status", "Last Generated", (td, raw, r) => td.appendChild(slideStatusCell(r))]
     ], "No projects found.", { key: "weekly-updates" });
 
     populateLinkedFilterOptions("project-plan");
