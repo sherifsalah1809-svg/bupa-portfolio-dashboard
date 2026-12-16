@@ -424,7 +424,7 @@
       <div class="section-head">
         <h2>Weekly Updates</h2>
       </div>
-      <p class="note">Each project's weekly status deck. Edit a project to set or change its Slides URL. Click Generate Slide to queue a refreshed, timestamped status slide — picked up and emailed to you within the hour. "Last Generated" shows whether the latest request is still pending, finished (with a link to the file), or failed; reload the page to see it update.</p>
+      <p class="note">Each project's weekly status deck. Edit a project to set or change its Slides URL. Click Generate Slide to queue a refreshed, timestamped status slide — picked up and refreshed in the weekly Thursday run. "Last Generated" shows whether the latest request is still pending, finished (with a link to the file, right here — no email), or failed; reload the page to see it update.</p>
       <div class="filter-bar" id="weekly-updates-filter-bar">
         <input type="text" id="weekly-updates-search" class="filter-input" placeholder="Search weekly updates…">
         <select id="weekly-updates-filter-project" class="filter-select"><option value="">All Projects</option></select>
@@ -687,7 +687,7 @@
     const isDone = !!req && str(req["Status"]) === "Done";
     btn.textContent = isPending ? "Pending…" : (isDone ? "Regenerate Slide" : "Generate Slide");
     btn.disabled = isPending;
-    btn.title = "Queue a refreshed, timestamped status slide for this project — checked and emailed to you hourly.";
+    btn.title = "Queue a refreshed, timestamped status slide for this project — generated in the weekly Thursday run and linked here, no email.";
     btn.addEventListener("click", async (e) => {
       e.stopPropagation();
       if (btn.disabled) return;
