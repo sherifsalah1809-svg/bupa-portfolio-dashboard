@@ -197,10 +197,27 @@ function fmtDate_(v) {
   return String(v);
 }
 
+// Normalizes a Progress cell to a whole-number percent (0-100). Google Sheets
+// stores a Percentage-formatted cell as a raw fraction (63% -> 0.63), which
+// Apps Script's getValues() returns as-is (no "%" sign, no *100) — unlike the
+// Sheets API's FORMATTED_VALUE render option, which would show "63%". A cell
+// typed as plain text ("63%") comes through with the "%" sign intact. Handle
+// both: strip a literal "%" if present and use the number as-is; otherwise,
+// if it's a bare fraction (<=1), scale it up to a percent.
+function toPercentNumber_(v) {
+  if (v === '' || v === null || v === undefined) return 0;
+  var s = String(v).trim();
+  var hadPercent = s.indexOf('%') !== -1;
+  s = s.replace('%', '').trim();
+  var n = parseFloat(s);
+  if (isNaN(n)) return 0;
+  if (!hadPercent && Math.abs(n) <= 1) n = n * 100;
+  return Math.round(n);
+}
+
 function fmtPct_(v) {
   if (v === '' || v === null || v === undefined) return '0%';
-  var s = String(v).trim();
-  return /%$/.test(s) ? s : (s + '%');
+  return toPercentNumber_(v) + '%';
 }
 
 // Pull the granular status word out of RAID Notes ("Status: In Progress"),
@@ -235,8 +252,7 @@ function buildTokens_(project, milestones, raidItems) {
   t['PROJECT_MANAGER'] = project['Project Manager'] || '—';
   var goLiveTbc = /^(yes|true|y|1)$/i.test(String(project['Go Live TBC'] || '').trim());
   t['GO_LIVE_DATE'] = goLiveTbc ? 'TBC' : (project['Go Live Date'] ? fmtDate_(project['Go Live Date']) : 'TBC');
-  var pct = String(project['Progress'] || '0').replace('%', '').trim();
-  t['_progressPct'] = Number(pct) || 0;
+  t['_progressPct'] = toPercentNumber_(project['Progress']);
   t['PROGRESS_PCT'] = String(t['_progressPct']);
 
   // ---- Milestones (cap at MILESTONES_ROW_CAP rows) ----
