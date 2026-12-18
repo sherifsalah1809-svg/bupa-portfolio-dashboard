@@ -60,6 +60,43 @@ var RAID_STATUS_FILL = {
 };
 
 // ---- ENTRY POINT ------------------------------------------------------------
+// Emails an already-generated slide image (base64 PNG, as produced by
+// handleGenerateSlideImage_ above) as an attachment. Does NOT regenerate —
+// the dashboard passes along the same bytes it's already showing in the
+// modal, so this is just a mail-send, not another Drive/Slides round trip.
+// NOTE: requires the Gmail send scope (https://www.googleapis.com/auth/gmail.send)
+// to be granted — this is a new scope beyond what generateSlideImage needed,
+// so the first live call after deploying this will likely need another
+// "Authorization required" consent click, same as the Drive/Slides ones.
+function handleSendSlideEmail_(payload) {
+  try {
+    var projectKey = payload && payload.projectKey;
+    var imageBase64 = payload && payload.imageBase64;
+    var mimeType = (payload && payload.mimeType) || 'image/png';
+    var recipient = (payload && payload.recipient) || 'sherif.salah@bupa.com.sa';
+    if (!projectKey) throw new Error('projectKey is required');
+    if (!imageBase64) throw new Error('imageBase64 is required');
+
+    var bytes = Utilities.base64Decode(imageBase64);
+    var filename = projectKey + '-status-slide.png';
+    var blob = Utilities.newBlob(bytes, mimeType, filename);
+
+    var subject = projectKey + ' — Status Slide';
+    var body = 'Attached is the current status slide for ' + projectKey +
+      ', generated from the Bupa PMO Portfolio Tracker on ' +
+      Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd MMM yyyy HH:mm') + '.';
+
+    GmailApp.sendEmail(recipient, subject, body, {
+      attachments: [blob],
+      name: 'Bupa PMO System'
+    });
+
+    return { ok: true, sentTo: recipient };
+  } catch (err) {
+    return { ok: false, error: String(err && err.message ? err.message : err) };
+  }
+}
+
 function handleGenerateSlideImage_(payload) {
   var projectKey = payload && payload.projectKey;
   if (!projectKey) {
@@ -296,9 +333,9 @@ function applyStatusFormatting_(slide, tokens) {
       var fill = RAID_STATUS_FILL[rstatus];
       var cell2 = raidTable.getCell(j, 2);
       if (fill) {
-        cell2.getFill().setSolidFill(fill);
+        cell2.getFill().setSolidFill('#' + fill);
       } else {
-        cell2.getFill().setSolidFill('FFFFFF');
+        cell2.getFill().setSolidFill('#FFFFFF');
       }
     }
   }

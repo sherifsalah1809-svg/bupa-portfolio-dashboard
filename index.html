@@ -398,7 +398,7 @@
       <div class="section-head">
         <h2>Weekly Updates</h2>
       </div>
-      <p class="note">Each project's status deck and a one-click status slide image. Edit a project to set or change its Slides URL. Click Generate Slide to build a status slide image right now from the current Portfolio / Milestones / RAID Log data — it opens in a preview a few seconds later with a Download PNG option; no queue, no waiting on a scheduled run.</p>
+      <p class="note">Each project's status deck and a one-click status slide image. Edit a project to set or change its Slides URL. Click Generate Slide to build a status slide image right now from the current Portfolio / Milestones / RAID Log data — it opens in a preview a few seconds later with Download Status and Send Status options; no queue, no waiting on a scheduled run.</p>
       <div class="filter-bar" id="weekly-updates-filter-bar">
         <input type="text" id="weekly-updates-search" class="filter-input" placeholder="Search weekly updates…">
         <select id="weekly-updates-filter-project" class="filter-select"><option value="">All Projects</option></select>
@@ -505,7 +505,8 @@
     <div class="modal-head">
       <h2 id="slide-image-title">Status Slide</h2>
       <div style="display:flex; gap:8px; align-items:center;">
-        <a class="btn small primary" id="slide-image-download" download="status-slide.png" href="#">Download PNG</a>
+        <a class="btn small primary" id="slide-image-download" download="status-slide.png" href="#">Download Status</a>
+        <button class="btn small" id="slide-image-send">Send Status</button>
         <button class="modal-close" id="slide-image-close" title="Close" aria-label="Close">&times;</button>
       </div>
     </div>
@@ -553,6 +554,8 @@
 
   let DATA = { Portfolio: [], Milestones: [], "RAID Log": [], Stakeholders: [] };
   const READ_ONLY = !APPS_SCRIPT_URL;
+  const STATUS_EMAIL_TO = "sherif.salah@bupa.com.sa";
+  let currentSlideImage = null; // { projectKey, imageBase64, mimeType } for the slide currently open in the modal
 
   // ======== helpers ========
   function str(v) { return v == null ? "" : String(v).trim(); }
@@ -623,7 +626,8 @@
     const dl = document.getElementById("slide-image-download");
     const meta = document.getElementById("slide-image-meta");
     const title = document.getElementById("slide-image-title");
-    const dataUrl = "data:" + (json.mimeType || "image/png") + ";base64," + json.imageBase64;
+    const mimeType = json.mimeType || "image/png";
+    const dataUrl = "data:" + mimeType + ";base64," + json.imageBase64;
     img.src = dataUrl;
     dl.href = dataUrl;
     dl.download = projectKey + "-status-slide.png";
@@ -631,10 +635,34 @@
     const when = json.generatedAt ? new Date(json.generatedAt) : new Date();
     meta.textContent = "Generated " + when.toLocaleDateString([], { day: "2-digit", month: "short", year: "numeric" }) +
       " at " + when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + " from the current sheet data.";
+    currentSlideImage = { projectKey, imageBase64: json.imageBase64, mimeType };
+    const sendBtn = document.getElementById("slide-image-send");
+    sendBtn.disabled = false;
+    sendBtn.textContent = "Send Status";
+    sendBtn.title = "Email this status slide to " + STATUS_EMAIL_TO;
     overlay.classList.add("open");
   }
   document.getElementById("slide-image-close").addEventListener("click", () => {
     document.getElementById("slide-image-overlay").classList.remove("open");
+  });
+  document.getElementById("slide-image-send").addEventListener("click", async () => {
+    if (!currentSlideImage) return;
+    const btn = document.getElementById("slide-image-send");
+    const original = btn.textContent;
+    btn.disabled = true;
+    btn.classList.remove("danger");
+    btn.textContent = "Sending…";
+    try {
+      await apiSendSlideEmail(currentSlideImage.projectKey, currentSlideImage.imageBase64, currentSlideImage.mimeType, STATUS_EMAIL_TO);
+      btn.textContent = "Sent ✓";
+      btn.title = "Emailed to " + STATUS_EMAIL_TO;
+      setTimeout(() => { btn.textContent = original; btn.disabled = false; }, 2500);
+    } catch (err) {
+      btn.classList.add("danger");
+      btn.textContent = "Failed — try again";
+      btn.title = err.message || String(err);
+      btn.disabled = false;
+    }
   });
 
   function generateSlideButton(row) {
@@ -792,6 +820,19 @@
     const json = await res.json();
     if (!json.ok) throw new Error(json.error || "Slide image generation failed");
     return json; // { ok, imageBase64, mimeType, generatedAt }
+  }
+  // Emails the already-generated slide image (no regeneration — reuses the
+  // same base64 PNG that's already showing in the modal).
+  async function apiSendSlideEmail(projectKey, imageBase64, mimeType, recipient) {
+    if (READ_ONLY) throw new Error("Editing isn't enabled yet — the Apps Script URL hasn't been configured.");
+    const res = await fetchWithTimeout(
+      APPS_SCRIPT_URL,
+      { method: "POST", body: JSON.stringify({ action: "sendSlideEmail", projectKey, imageBase64, mimeType, recipient }) },
+      30000
+    );
+    const json = await res.json();
+    if (!json.ok) throw new Error(json.error || "Sending the status slide failed");
+    return json; // { ok, sentTo }
   }
 
   // ======== table rendering ========
