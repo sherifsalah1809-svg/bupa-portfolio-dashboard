@@ -230,6 +230,11 @@ function buildTokens_(project, milestones, raidItems) {
   t['TARGET_DELIVERY'] = (quarter || year) ? (String(quarter) + ' ' + String(year)).trim() : 'TBC';
   t['BUSINESS_SPOC'] = project['Business SPOC'] || '—';
   t['IMPACTED_FUNCTION'] = project['Function'] || '—';
+  t['PRODUCT_LEAD'] = project['Project Lead'] || '—';
+  t['BUSINESS_ANALYST'] = project['Business/System Analyst'] || '—';
+  t['PROJECT_MANAGER'] = project['Project Manager'] || '—';
+  var goLiveTbc = /^(yes|true|y|1)$/i.test(String(project['Go Live TBC'] || '').trim());
+  t['GO_LIVE_DATE'] = goLiveTbc ? 'TBC' : (project['Go Live Date'] ? fmtDate_(project['Go Live Date']) : 'TBC');
   var pct = String(project['Progress'] || '0').replace('%', '').trim();
   t['_progressPct'] = Number(pct) || 0;
   t['PROGRESS_PCT'] = String(t['_progressPct']);

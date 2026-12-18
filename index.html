@@ -728,6 +728,12 @@
       .sort((a, b) => str(a["Project Key"]).localeCompare(str(b["Project Key"])) || str(a["Milestone / Phase"]).localeCompare(str(b["Milestone / Phase"])))
       .map((m) => ({ value: m["Row ID"], label: projectLabel(m["Project Key"]) + " — " + str(m["Milestone / Phase"]) }));
   }
+  function stakeholderNameOptions() {
+    return DATA.Stakeholders.slice()
+      .map((s) => str(s["Name"]))
+      .filter(Boolean)
+      .sort((a, b) => a.localeCompare(b));
+  }
   function dependencyStatus(dependsOnRowId) {
     if (!dependsOnRowId) return null;
     const dep = DATA.Milestones.find((m) => str(m["Row ID"]) === String(dependsOnRowId));
@@ -956,6 +962,34 @@
       const label = document.createElement("label");
       label.textContent = f.label + (f.required ? " *" : "");
       wrap.appendChild(label);
+      if (f.type === "date-tbc") {
+        const row = document.createElement("div");
+        row.style.display = "flex"; row.style.gap = "10px"; row.style.alignItems = "center";
+        const dateInput = document.createElement("input");
+        dateInput.type = "date";
+        dateInput.dataset.key = f.key;
+        dateInput.style.flex = "1";
+        const tbcInitial = values && values[f.tbcKey] != null ? values[f.tbcKey] : "";
+        const isTbc = /^(yes|true|y|1)$/i.test(String(tbcInitial).trim());
+        dateInput.value = values && values[f.key] != null ? values[f.key] : "";
+        if (isTbc) dateInput.disabled = true;
+        const tbcWrap = document.createElement("label");
+        tbcWrap.style.display = "flex"; tbcWrap.style.alignItems = "center"; tbcWrap.style.gap = "4px";
+        tbcWrap.style.fontWeight = "normal"; tbcWrap.style.whiteSpace = "nowrap";
+        const tbcInput = document.createElement("input");
+        tbcInput.type = "checkbox";
+        tbcInput.dataset.key = f.tbcKey;
+        tbcInput.dataset.type = "checkbox";
+        tbcInput.checked = isTbc;
+        tbcInput.addEventListener("change", () => { dateInput.disabled = tbcInput.checked; });
+        tbcWrap.appendChild(tbcInput);
+        tbcWrap.appendChild(document.createTextNode(f.tbcLabel || "TBC"));
+        row.appendChild(dateInput);
+        row.appendChild(tbcWrap);
+        wrap.appendChild(row);
+        formFieldsEl.appendChild(wrap);
+        return;
+      }
       let input;
       if (f.type === "textarea") {
         input = document.createElement("textarea");
@@ -1024,6 +1058,10 @@
     const values = {};
     Array.from(formFieldsEl.querySelectorAll("[data-key]")).forEach((input) => {
       const key = input.dataset.key;
+      if (input.dataset.type === "checkbox") {
+        values[key] = input.checked ? "Yes" : "";
+        return;
+      }
       const fieldDef = (formSchema || []).find((f) => f.key === key);
       let val = input.value;
       if (fieldDef && fieldDef.type === "percent" && val !== "") val = val + "%";
@@ -1048,16 +1086,20 @@
   // ======== field schemas ========
   const QUARTER_OPTIONS = ["Q1 Initiatives", "Q2 Initiatives", "Q3 Initiatives", "Q4 Initiatives"];
   const DELIVERY_YEAR_OPTIONS = ["2026", "2027"];
+  const FUNCTION_OPTIONS = ["Human Resources", "Finance", "BCC"];
   const PROJECT_FIELDS = [
     { key: "Project", label: "Project Name", required: true, full: true },
-    { key: "Project Lead", label: "Product Lead" },
-    { key: "Business SPOC", label: "Business SPOC" },
-    { key: "Function", label: "Function" },
     { key: "Quarter", label: "Quarter", type: "select", options: QUARTER_OPTIONS, placeholder: "Select quarter…" },
     { key: "Year", label: "Delivery Year", type: "select", options: DELIVERY_YEAR_OPTIONS, placeholder: "Select year…" },
     { key: "Progress", label: "Progress (%)", type: "percent" },
     { key: "Status", label: "Status", type: "select", options: STATUS_ORDER },
+    { key: "Go Live Date", label: "Go Live Date", type: "date-tbc", tbcKey: "Go Live TBC", tbcLabel: "TBC" },
     { key: "Impacted Systems", label: "Impacted Systems", full: true },
+    { key: "Function", label: "Function", type: "select", options: FUNCTION_OPTIONS, placeholder: "Select function…" },
+    { key: "Project Lead", label: "Product Lead", type: "select", optionsFn: stakeholderNameOptions, placeholder: "Select stakeholder…" },
+    { key: "Business/System Analyst", label: "Business/System Analyst", type: "select", optionsFn: stakeholderNameOptions, placeholder: "Select stakeholder…" },
+    { key: "Business SPOC", label: "Business SPOC", type: "select", optionsFn: stakeholderNameOptions, placeholder: "Select stakeholder…" },
+    { key: "Project Manager", label: "Project Manager", type: "select", optionsFn: stakeholderNameOptions, placeholder: "Select stakeholder…" },
     { key: "Epic", label: "Epic / Module" },
     { key: "Project Repo URL", label: "Project Repo URL", type: "url", full: true },
     { key: "Project Slides URL", label: "Project Slides URL", type: "url", full: true },
