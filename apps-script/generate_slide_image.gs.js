@@ -1,0 +1,350 @@
+/**
+ * ============================================================================
+ * ON-DEMAND STATUS SLIDE IMAGE — Apps Script backend
+ * ============================================================================
+ * Paste this whole file's contents into a NEW script file in the live Apps
+ * Script project (Code.gs sidebar -> + -> Script -> name it e.g.
+ * "SlideImage.gs"). Functions in different files in the same Apps Script
+ * project share scope automatically, so nothing else needs to move.
+ *
+ * ONE-TIME SETUP before this works:
+ *
+ * 1. Scopes: open appsscript.json (Project Settings -> "Show appsscript.json
+ *    manifest file" checkbox) and make sure oauthScopes includes:
+ *      "https://www.googleapis.com/auth/presentations"
+ *      "https://www.googleapis.com/auth/drive"
+ *    (spreadsheets scope is presumably already there for the rest of the app).
+ *    After adding these, redeploy and re-authorize when Google prompts you.
+ *
+ * 2. Advanced Service: in the Apps Script editor, Services (+) -> add
+ *    "Slides API" (this enables Slides.Presentations... if you ever want it;
+ *    NOT required for the code below, which calls the REST endpoint directly
+ *    via UrlFetchApp + the script's own OAuth token — simpler, no extra
+ *    service needed. Skip this step unless you want it for something else.)
+ *
+ * 3. Wire it into your existing doPost(e) action dispatch. Find the
+ *    if/else-if chain that handles payload.action ("list", "create",
+ *    "update", "delete", ...) and add one branch:
+ *
+ *      } else if (action === 'generateSlideImage') {
+ *        result = handleGenerateSlideImage_(payload);
+ *
+ *    That's the only change needed to your existing doPost.
+ * ============================================================================
+ */
+
+// ---- CONFIG ----------------------------------------------------------------
+var SLIDE_TEMPLATE_PRESENTATION_ID = '1K40p1joDl-gP4Re3dA1avXouQJbjKHnPDpkaXCh0pDI';
+// SPREADSHEET_ID: reuse the constant your existing script already defines
+// (e.g. SHEET_ID). If your script's spreadsheet-id constant has a different
+// name, change the one reference below in handleGenerateSlideImage_().
+var SLIDE_IMAGE_SPREADSHEET_ID = '191tPXPnqbZzw-CkPeEttvdj17Jltnv38PKmFFMkg2NU';
+
+var MILESTONES_ROW_CAP = 7;
+var RAID_ROW_CAP = 5;
+
+var MILESTONE_STATUS_COLOR = {
+  'complete': '63BF70', 'completed': '63BF70',
+  'delayed': 'C9272D', 'behind schedule': 'C9272D',
+  'not started': '90969B',
+  'in progress': '2E86C1',
+  'on track': '2E86C1',
+  'planned': '8A8F98',
+  'on hold': '7A1F23'
+};
+
+var RAID_STATUS_FILL = {
+  'complete': 'C6E6B3', 'completed': 'C6E6B3',
+  'in progress': 'BFE5F4',
+  'planned': 'F7C9A0'
+};
+
+// ---- ENTRY POINT ------------------------------------------------------------
+function handleGenerateSlideImage_(payload) {
+  var projectKey = payload && payload.projectKey;
+  if (!projectKey) {
+    return { ok: false, error: 'Missing projectKey' };
+  }
+
+  try {
+    var ss = SpreadsheetApp.openById(SLIDE_IMAGE_SPREADSHEET_ID);
+    var project = getRowByKey_(ss, 'Portfolio', 'Key', projectKey);
+    if (!project) {
+      return { ok: false, error: 'Project ' + projectKey + ' not found in Portfolio' };
+    }
+    var milestones = getRowsByKey_(ss, 'Milestones', 'Project Key', projectKey);
+    var raidItems = getRowsByKey_(ss, 'RAID Log', 'Project Key', projectKey);
+
+    var tokens = buildTokens_(project, milestones, raidItems);
+
+    // Work on a scratch copy so concurrent clicks (different users/projects)
+    // never collide on the same presentation file.
+    var copyFile = DriveApp.getFileById(SLIDE_TEMPLATE_PRESENTATION_ID)
+      .makeCopy('tmp-slide-' + projectKey + '-' + Date.now());
+    var copyId = copyFile.getId();
+
+    try {
+      var pres = SlidesApp.openById(copyId);
+      var slide = pres.getSlides()[0];
+
+      applyStatusFormatting_(slide, tokens);
+      replaceAllTokens_(pres, tokens);
+      setProgressBarWidth_(slide, tokens._progressPct);
+      pres.saveAndClose();
+
+      var pngBytes = exportSlidePng_(copyId, slide.getObjectId());
+      var base64 = Utilities.base64Encode(pngBytes);
+
+      return {
+        ok: true,
+        projectKey: projectKey,
+        generatedAt: new Date().toISOString(),
+        mimeType: 'image/png',
+        imageBase64: base64
+      };
+    } finally {
+      // Always clean up the scratch copy, success or failure.
+      DriveApp.getFileById(copyId).setTrashed(true);
+    }
+  } catch (err) {
+    return { ok: false, error: String(err && err.message || err) };
+  }
+}
+
+// ---- SHEET READING HELPERS --------------------------------------------------
+function sheetAsObjects_(ss, sheetName) {
+  var sheet = ss.getSheetByName(sheetName);
+  if (!sheet) return [];
+  var values = sheet.getDataRange().getValues();
+  if (values.length < 1) return [];
+  var headers = values[0];
+  var rows = [];
+  for (var i = 1; i < values.length; i++) {
+    var row = values[i];
+    var obj = {};
+    for (var c = 0; c < headers.length; c++) {
+      obj[headers[c]] = row[c];
+    }
+    rows.push(obj);
+  }
+  return rows;
+}
+
+function getRowByKey_(ss, sheetName, keyColumn, keyValue) {
+  var rows = sheetAsObjects_(ss, sheetName);
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i][keyColumn]).trim() === String(keyValue).trim()) return rows[i];
+  }
+  return null;
+}
+
+function getRowsByKey_(ss, sheetName, keyColumn, keyValue) {
+  var rows = sheetAsObjects_(ss, sheetName);
+  return rows.filter(function (r) {
+    return String(r[keyColumn]).trim() === String(keyValue).trim();
+  });
+}
+
+// ---- FORMATTING HELPERS ------------------------------------------------------
+function truncate_(text, maxLen) {
+  text = String(text == null ? '' : text);
+  if (text.length <= maxLen) return text;
+  return text.slice(0, maxLen - 1).trim() + '…';
+}
+
+function fmtDate_(v) {
+  if (!v) return '';
+  if (Object.prototype.toString.call(v) === '[object Date]') {
+    return Utilities.formatDate(v, Session.getScriptTimeZone(), 'dd-MMM-yy');
+  }
+  return String(v);
+}
+
+function fmtPct_(v) {
+  if (v === '' || v === null || v === undefined) return '0%';
+  var s = String(v).trim();
+  return /%$/.test(s) ? s : (s + '%');
+}
+
+// Pull the granular status word out of RAID Notes ("Status: In Progress"),
+// falling back to the sheet's own binary Open/Closed Status column.
+function raidDisplayStatus_(r) {
+  var notes = String(r['Notes'] || '');
+  var m = notes.match(/Status:\s*(.+)/i);
+  if (m) return m[1].trim();
+  var raw = String(r['Status'] || '').trim();
+  if (/^closed$/i.test(raw)) return 'Complete';
+  if (/^open$/i.test(raw)) return 'In Progress';
+  return raw || 'Open';
+}
+
+// ---- TOKEN BUILDING -----------------------------------------------------------
+function buildTokens_(project, milestones, raidItems) {
+  var t = {};
+  var key = project['Key'];
+  var titleProj = project['Project'] || '';
+  t['TITLE'] = key + (titleProj ? (' | ' + titleProj) : '');
+  t['REPORT_DATE'] = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd MMM yyyy').toUpperCase();
+  t['OVERVIEW'] = String(project['Overview'] || '').replace(/\[Placeholder[^\]]*\]\s*/gi, '');
+  t['IMPACTED_SYSTEM'] = project['Impacted Systems'] || '—';
+  t['STATUS'] = project['Status'] || '—';
+  var quarter = project['Quarter'] || '';
+  var year = project['Year'] || '';
+  t['TARGET_DELIVERY'] = (quarter || year) ? (String(quarter) + ' ' + String(year)).trim() : 'TBC';
+  t['BUSINESS_SPOC'] = project['Business SPOC'] || '—';
+  t['IMPACTED_FUNCTION'] = project['Function'] || '—';
+  var pct = String(project['Progress'] || '0').replace('%', '').trim();
+  t['_progressPct'] = Number(pct) || 0;
+  t['PROGRESS_PCT'] = String(t['_progressPct']);
+
+  // ---- Milestones (cap at MILESTONES_ROW_CAP rows) ----
+  var realRows = Math.min(milestones.length, MILESTONES_ROW_CAP - (milestones.length > MILESTONES_ROW_CAP ? 1 : 0));
+  for (var i = 1; i <= MILESTONES_ROW_CAP; i++) {
+    var p = 'M' + i + '_';
+    if (i <= realRows) {
+      var m = milestones[i - 1];
+      t[p + 'NAME'] = i + '. ' + (m['Milestone / Phase'] || '');
+      t[p + 'PSTART'] = fmtDate_(m['Planned Start']);
+      t[p + 'PEND'] = fmtDate_(m['Planned End']);
+      t[p + 'ASTART'] = fmtDate_(m['Actual Start']);
+      t[p + 'AEND'] = fmtDate_(m['Actual End']);
+      t[p + 'PROGRESS'] = fmtPct_(m['Progress']);
+      t[p + 'STATUS'] = m['Status'] || 'Not Started';
+      t[p + 'OWNER'] = m['Owner'] || '';
+      t[p + 'REMARKS'] = truncate_(m['Notes'], 70);
+    } else if (i === MILESTONES_ROW_CAP && milestones.length > MILESTONES_ROW_CAP) {
+      var remaining = milestones.length - (MILESTONES_ROW_CAP - 1);
+      t[p + 'NAME'] = '+ ' + remaining + ' additional milestone(s) — see full tracker';
+      t[p + 'PSTART'] = ''; t[p + 'PEND'] = ''; t[p + 'ASTART'] = ''; t[p + 'AEND'] = '';
+      t[p + 'PROGRESS'] = ''; t[p + 'STATUS'] = ''; t[p + 'OWNER'] = ''; t[p + 'REMARKS'] = '';
+    } else if (milestones.length === 0 && i === 1) {
+      t[p + 'NAME'] = 'No milestones have been logged for this project yet.';
+      t[p + 'PSTART'] = '–'; t[p + 'PEND'] = '–'; t[p + 'ASTART'] = '–'; t[p + 'AEND'] = '–';
+      t[p + 'PROGRESS'] = '–'; t[p + 'STATUS'] = 'Not Started'; t[p + 'OWNER'] = '–'; t[p + 'REMARKS'] = '';
+    } else {
+      t[p + 'NAME'] = ''; t[p + 'PSTART'] = ''; t[p + 'PEND'] = ''; t[p + 'ASTART'] = ''; t[p + 'AEND'] = '';
+      t[p + 'PROGRESS'] = ''; t[p + 'STATUS'] = ''; t[p + 'OWNER'] = ''; t[p + 'REMARKS'] = '';
+    }
+  }
+
+  // ---- RAID Log (cap at RAID_ROW_CAP rows) ----
+  var realRaid = Math.min(raidItems.length, RAID_ROW_CAP - (raidItems.length > RAID_ROW_CAP ? 1 : 0));
+  for (var j = 1; j <= RAID_ROW_CAP; j++) {
+    var rp = 'R' + j + '_';
+    if (j <= realRaid) {
+      var r = raidItems[j - 1];
+      t[rp + 'DESC'] = r['Description'] || '';
+      t[rp + 'TYPE'] = r['Type'] || '';
+      t[rp + 'STATUS'] = raidDisplayStatus_(r);
+      t[rp + 'OWNER'] = r['Owner'] || '';
+      t[rp + 'DUE'] = fmtDate_(r['Due']);
+      t[rp + 'ACTION'] = truncate_(r['Mitigation / Action'], 90);
+    } else if (j === RAID_ROW_CAP && raidItems.length > RAID_ROW_CAP) {
+      var remainingR = raidItems.length - (RAID_ROW_CAP - 1);
+      t[rp + 'DESC'] = '+ ' + remainingR + ' additional RAID item(s) — see full tracker';
+      t[rp + 'TYPE'] = ''; t[rp + 'STATUS'] = ''; t[rp + 'OWNER'] = ''; t[rp + 'DUE'] = ''; t[rp + 'ACTION'] = '';
+    } else if (raidItems.length === 0 && j === 1) {
+      t[rp + 'DESC'] = 'No RAID items have been logged for this project yet.';
+      t[rp + 'TYPE'] = '–'; t[rp + 'STATUS'] = ''; t[rp + 'OWNER'] = '–'; t[rp + 'DUE'] = '–'; t[rp + 'ACTION'] = '';
+    } else {
+      t[rp + 'DESC'] = ''; t[rp + 'TYPE'] = ''; t[rp + 'STATUS'] = ''; t[rp + 'OWNER'] = ''; t[rp + 'DUE'] = ''; t[rp + 'ACTION'] = '';
+    }
+  }
+
+  return t;
+}
+
+// ---- SLIDE FILLING ------------------------------------------------------------
+// Generic text substitution across every shape and table cell in one call.
+function replaceAllTokens_(pres, tokens) {
+  Object.keys(tokens).forEach(function (key) {
+    if (key.indexOf('_') === 0) return; // skip internal (_progressPct) entries
+    var value = tokens[key];
+    pres.replaceAllText('{{' + key + '}}', value == null ? '' : String(value));
+  });
+}
+
+// Status-cell coloring must happen BEFORE replaceAllTokens_ runs the plain
+// text substitution, so we still have direct references to the right cells.
+// We find them by table shape (column count) + row index, independent of the
+// generic text replace that happens right after.
+function applyStatusFormatting_(slide, tokens) {
+  var tables = slide.getTables();
+  var milestonesTable = null, raidTable = null;
+  tables.forEach(function (tbl) {
+    var cols = tbl.getNumColumns();
+    if (cols === 9) milestonesTable = tbl;
+    if (cols === 6) raidTable = tbl;
+  });
+
+  if (milestonesTable) {
+    var mRows = Math.min(milestonesTable.getNumRows() - 1, MILESTONES_ROW_CAP);
+    for (var i = 1; i <= mRows; i++) {
+      var status = String(tokens['M' + i + '_STATUS'] || '').toLowerCase();
+      var color = MILESTONE_STATUS_COLOR[status];
+      if (color) {
+        var cell = milestonesTable.getCell(i, 6);
+        cell.getText().getTextStyle().setForegroundColor('#' + color);
+      }
+    }
+  }
+
+  if (raidTable) {
+    var rRows = Math.min(raidTable.getNumRows() - 1, RAID_ROW_CAP);
+    for (var j = 1; j <= rRows; j++) {
+      var rstatus = String(tokens['R' + j + '_STATUS'] || '').toLowerCase();
+      var fill = RAID_STATUS_FILL[rstatus];
+      var cell2 = raidTable.getCell(j, 2);
+      if (fill) {
+        cell2.getFill().setSolidFill(fill);
+      } else {
+        cell2.getFill().setSolidFill('FFFFFF');
+      }
+    }
+  }
+}
+
+function setProgressBarWidth_(slide, pct) {
+  var shapes = slide.getShapes();
+  var trackWidthPt = null;
+  shapes.forEach(function (sh) {
+    if (sh.getTitle && sh.getName && sh.getName() === 'ProgressTrackBar') {
+      trackWidthPt = sh.getWidth();
+    }
+  });
+  if (trackWidthPt == null) trackWidthPt = 151.2; // fallback ~2.10in in points
+  shapes.forEach(function (sh) {
+    if (sh.getName && sh.getName() === 'ProgressFillBar') {
+      var clamped = Math.max(0, Math.min(100, pct));
+      var newWidth = Math.max(1, trackWidthPt * (clamped / 100));
+      sh.setWidth(newWidth);
+    }
+  });
+}
+
+// NOTE: Shape.getName() is not exposed on all Apps Script versions/shape
+// types via SlidesApp directly — if setProgressBarWidth_ silently no-ops,
+// fall back to matching by position (the fill bar is always the shape whose
+// left/top matches the track bar's left/top) rather than by name. Flagging
+// this as the one spot most likely to need a tweak after the first real test.
+
+// ---- PNG EXPORT VIA SLIDES API THUMBNAIL ENDPOINT ------------------------------
+function exportSlidePng_(presentationId, pageObjectId) {
+  var url = 'https://slides.googleapis.com/v1/presentations/' + presentationId +
+    '/pages/' + pageObjectId + '/thumbnail' +
+    '?thumbnailProperties.mimeType=PNG&thumbnailProperties.thumbnailSize=LARGE';
+  var resp = UrlFetchApp.fetch(url, {
+    method: 'get',
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+    muteHttpExceptions: true
+  });
+  if (resp.getResponseCode() !== 200) {
+    throw new Error('Thumbnail export failed: ' + resp.getContentText());
+  }
+  var contentUrl = JSON.parse(resp.getContentText()).contentUrl;
+  var imgResp = UrlFetchApp.fetch(contentUrl, { muteHttpExceptions: true });
+  if (imgResp.getResponseCode() !== 200) {
+    throw new Error('Thumbnail fetch failed: ' + imgResp.getResponseCode());
+  }
+  return imgResp.getContent(); // byte array
+}

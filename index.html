@@ -398,7 +398,7 @@
       <div class="section-head">
         <h2>Weekly Updates</h2>
       </div>
-      <p class="note">Each project's weekly status deck. Edit a project to set or change its Slides URL. Click Generate Slide to queue a refreshed, timestamped status slide — picked up and refreshed in the weekly Thursday run. "Last Generated" shows whether the latest request is still pending, finished (with a link to the file, right here — no email), or failed; reload the page to see it update.</p>
+      <p class="note">Each project's status deck and a one-click status slide image. Edit a project to set or change its Slides URL. Click Generate Slide to build a status slide image right now from the current Portfolio / Milestones / RAID Log data — it opens in a preview a few seconds later with a Download PNG option; no queue, no waiting on a scheduled run.</p>
       <div class="filter-bar" id="weekly-updates-filter-bar">
         <input type="text" id="weekly-updates-search" class="filter-input" placeholder="Search weekly updates…">
         <select id="weekly-updates-filter-project" class="filter-select"><option value="">All Projects</option></select>
@@ -499,6 +499,23 @@
   </div>
 </div>
 
+<!-- On-demand status slide image modal -->
+<div class="overlay" id="slide-image-overlay">
+  <div class="modal wide" id="slide-image-modal">
+    <div class="modal-head">
+      <h2 id="slide-image-title">Status Slide</h2>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <a class="btn small primary" id="slide-image-download" download="status-slide.png" href="#">Download PNG</a>
+        <button class="modal-close" id="slide-image-close" title="Close" aria-label="Close">&times;</button>
+      </div>
+    </div>
+    <div style="display:flex; justify-content:center; background:#f1f5f9; border-radius:8px; padding:10px; overflow:auto;">
+      <img id="slide-image-img" src="" alt="Project status slide" style="max-width:100%; height:auto; box-shadow:0 2px 10px rgba(11,34,57,0.18); border-radius:4px;">
+    </div>
+    <div class="note" id="slide-image-meta"></div>
+  </div>
+</div>
+
 <script>
 (function () {
   // ======== CONFIGURATION ========
@@ -596,81 +613,60 @@
     a.textContent = "Open deck";
     return a;
   }
-  function latestSlideRequest(key) {
-    const rows = (DATA["Slide Requests"] || []).filter((r) => str(r["Project Key"]) === String(key));
-    if (!rows.length) return null;
-    return rows.slice().sort((a, b) => str(b["Requested At"]).localeCompare(str(a["Requested At"])))[0];
+  // NOTE: the old queue-based "Slide Requests" status column (latestSlideRequest /
+  // slideStatusCell) was removed along with the weekly-batch flow. Slide
+  // generation is now synchronous (see apiGenerateSlideImage + generateSlideButton
+  // below) — there's no longer a persisted request/status row to show here.
+  function openSlideImageModal(projectKey, json) {
+    const overlay = document.getElementById("slide-image-overlay");
+    const img = document.getElementById("slide-image-img");
+    const dl = document.getElementById("slide-image-download");
+    const meta = document.getElementById("slide-image-meta");
+    const title = document.getElementById("slide-image-title");
+    const dataUrl = "data:" + (json.mimeType || "image/png") + ";base64," + json.imageBase64;
+    img.src = dataUrl;
+    dl.href = dataUrl;
+    dl.download = projectKey + "-status-slide.png";
+    title.textContent = projectKey + " — Status Slide";
+    const when = json.generatedAt ? new Date(json.generatedAt) : new Date();
+    meta.textContent = "Generated " + when.toLocaleDateString([], { day: "2-digit", month: "short", year: "numeric" }) +
+      " at " + when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + " from the current sheet data.";
+    overlay.classList.add("open");
   }
-  function slideRequestStatusClass(s) {
-    if (s === "Done") return "ok";
-    if (s === "Pending") return "warn";
-    if (s === "Failed") return "bad";
-    return "neutral";
-  }
-  function slideStatusCell(row) {
-    const wrap = document.createElement("div");
-    const req = latestSlideRequest(row["Key"]);
-    if (!req) {
-      const span = document.createElement("span");
-      span.className = "note"; span.textContent = "Not yet generated";
-      wrap.appendChild(span);
-      return wrap;
-    }
-    const status = str(req["Status"]) || "Pending";
-    const badge = document.createElement("span");
-    badge.className = "status-pill " + slideRequestStatusClass(status);
-    badge.textContent = status;
-    wrap.appendChild(badge);
-    const detail = document.createElement("div");
-    detail.className = "note";
-    detail.style.marginTop = "4px";
-    if (status === "Done") {
-      const link = str(req["File Link"]);
-      const completed = str(req["Completed At"]);
-      if (link) {
-        const a = document.createElement("a");
-        a.href = link; a.target = "_blank"; a.rel = "noopener"; a.className = "slides-link";
-        a.textContent = str(req["File Name"]) || "Open file";
-        detail.appendChild(a);
-        if (completed) {
-          const time = document.createElement("span");
-          time.textContent = " — " + completed;
-          detail.appendChild(time);
-        }
-      } else if (completed) {
-        detail.textContent = "Completed " + completed;
-      }
-    } else if (status === "Failed") {
-      detail.textContent = str(req["Completed At"]) ? ("Failed " + str(req["Completed At"])) : "Failed — try again";
-    } else {
-      detail.textContent = "Requested " + str(req["Requested At"]);
-    }
-    wrap.appendChild(detail);
-    return wrap;
-  }
+  document.getElementById("slide-image-close").addEventListener("click", () => {
+    document.getElementById("slide-image-overlay").classList.remove("open");
+  });
+
   function generateSlideButton(row) {
     const btn = document.createElement("button");
     btn.className = "btn small";
-    const req = latestSlideRequest(row["Key"]);
-    const isPending = !!req && str(req["Status"]) === "Pending";
-    const isDone = !!req && str(req["Status"]) === "Done";
-    btn.textContent = isPending ? "Pending…" : (isDone ? "Regenerate Slide" : "Generate Slide");
-    btn.disabled = isPending;
-    btn.title = "Queue a refreshed, timestamped status slide for this project — generated in the weekly Thursday run and linked here, no email.";
+    btn.textContent = "Generate Slide";
+    btn.title = "Builds a status slide image right now from the current Portfolio / Milestones / RAID Log data — usually a few seconds, no queue or waiting.";
+    let busy = false;
     btn.addEventListener("click", async (e) => {
       e.stopPropagation();
-      if (btn.disabled) return;
-      btn.disabled = true;
+      if (busy) return;
+      busy = true;
+      const projectKey = str(row["Key"]);
       const originalText = btn.textContent;
-      btn.textContent = "Requesting…";
+      btn.disabled = true;
+      btn.classList.remove("danger");
+      btn.textContent = "Generating…";
       try {
-        await apiCreate("Slide Requests", {}, str(row["Key"]));
-        btn.textContent = "Requested ✓ " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-        setTimeout(() => { btn.textContent = "Pending…"; }, 15000);
-      } catch (err) {
-        alert(err.message || String(err));
-        btn.textContent = originalText;
+        const json = await apiGenerateSlideImage(projectKey);
+        btn.textContent = "Regenerate Slide";
         btn.disabled = false;
+        openSlideImageModal(projectKey, json);
+        // Clicking again rebuilds from whatever the sheet currently says,
+        // rather than just re-opening the same (possibly stale) image.
+        btn.title = "Last built " + new Date(json.generatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + " — click to rebuild from current data.";
+      } catch (err) {
+        btn.classList.add("danger");
+        btn.textContent = "Failed — try again";
+        btn.title = err.message || String(err);
+        btn.disabled = false;
+      } finally {
+        busy = false;
       }
     });
     return btn;
@@ -781,6 +777,21 @@
     const res = await fetchWithTimeout(APPS_SCRIPT_URL, { method: "POST", body: JSON.stringify({ action: "delete", sheet, id, cascade: !!cascade }) });
     const json = await res.json();
     if (!json.ok) throw new Error(json.error || "Delete failed");
+  }
+  // On-demand status slide image — synchronous: the backend builds the slide
+  // from the live sheet data and renders it to PNG in the same request, so
+  // there's no "Pending" queue state here (unlike Slide Requests below).
+  async function apiGenerateSlideImage(projectKey) {
+    if (READ_ONLY) throw new Error("Editing isn't enabled yet — the Apps Script URL hasn't been configured.");
+    // Image generation can take a few seconds longer than a normal CRUD call.
+    const res = await fetchWithTimeout(
+      APPS_SCRIPT_URL,
+      { method: "POST", body: JSON.stringify({ action: "generateSlideImage", projectKey }) },
+      45000
+    );
+    const json = await res.json();
+    if (!json.ok) throw new Error(json.error || "Slide image generation failed");
+    return json; // { ok, imageBase64, mimeType, generatedAt }
   }
 
   // ======== table rendering ========
@@ -1846,8 +1857,7 @@
     renderTable(document.getElementById("weekly-updates-table"), weeklyUpdatesFiltered, [
       ["Key", "Key", (td, raw) => { td.textContent = str(raw); }], ["Project", "Project"],
       ["_slides", "Slides", (td, raw, r) => td.appendChild(slidesLink(r))],
-      ["_generate", "Status Slide", (td, raw, r) => td.appendChild(generateSlideButton(r))],
-      ["_slide_status", "Last Generated", (td, raw, r) => td.appendChild(slideStatusCell(r))]
+      ["_generate", "Status Slide Image", (td, raw, r) => td.appendChild(generateSlideButton(r))]
     ], "No projects found.", { key: "weekly-updates" });
 
     populateLinkedFilterOptions("project-plan");
