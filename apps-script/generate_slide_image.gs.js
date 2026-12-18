@@ -304,29 +304,34 @@ function applyStatusFormatting_(slide, tokens) {
   }
 }
 
-function setProgressBarWidth_(slide, pct) {
-  var shapes = slide.getShapes();
-  var trackWidthPt = null;
-  shapes.forEach(function (sh) {
-    if (sh.getTitle && sh.getName && sh.getName() === 'ProgressTrackBar') {
-      trackWidthPt = sh.getWidth();
-    }
-  });
-  if (trackWidthPt == null) trackWidthPt = 151.2; // fallback ~2.10in in points
-  shapes.forEach(function (sh) {
-    if (sh.getName && sh.getName() === 'ProgressFillBar') {
-      var clamped = Math.max(0, Math.min(100, pct));
-      var newWidth = Math.max(1, trackWidthPt * (clamped / 100));
-      sh.setWidth(newWidth);
-    }
-  });
-}
+// IMPORTANT: shape.name set in python-pptx (ProgressTrackBar/ProgressFillBar)
+// does NOT survive the PPTX -> Google Slides conversion — Slides drops it
+// entirely (confirmed by reading the converted template back via the Slides
+// API: every pageElement comes back with no .title/.description carrying the
+// original name). getName() lookups below would silently no-op on every
+// single request, so the bars are addressed directly by object ID instead.
+// These IDs are stable: duplicating the template (DriveApp makeCopy, which is
+// exactly what handleGenerateSlideImage_ does for every scratch copy) keeps
+// every internal Slides object ID unchanged — verified by comparing the
+// master template's IDs against a fresh copy's IDs; they matched exactly.
+// If the master template (SLIDE_TEMPLATE_PRESENTATION_ID) is ever rebuilt
+// and re-uploaded from scratch, re-check these two IDs before relying on them
+// — a thumbnail render after any template change is the quick way to verify.
+var PROGRESS_TRACK_BAR_ID = 'p1_i9103';
+var PROGRESS_FILL_BAR_ID = 'p1_i9104';
+var PROGRESS_TRACK_WIDTH_PT = 151.2; // track bar's fixed width in the template, ~2.10in
 
-// NOTE: Shape.getName() is not exposed on all Apps Script versions/shape
-// types via SlidesApp directly — if setProgressBarWidth_ silently no-ops,
-// fall back to matching by position (the fill bar is always the shape whose
-// left/top matches the track bar's left/top) rather than by name. Flagging
-// this as the one spot most likely to need a tweak after the first real test.
+function setProgressBarWidth_(slide, pct) {
+  var fillBar;
+  try {
+    fillBar = slide.getPageElementById(PROGRESS_FILL_BAR_ID).asShape();
+  } catch (e) {
+    return; // template changed / IDs stale — skip rather than throw
+  }
+  var clamped = Math.max(0, Math.min(100, pct));
+  var newWidth = Math.max(1, PROGRESS_TRACK_WIDTH_PT * (clamped / 100));
+  fillBar.setWidth(newWidth);
+}
 
 // ---- PNG EXPORT VIA SLIDES API THUMBNAIL ENDPOINT ------------------------------
 function exportSlidePng_(presentationId, pageObjectId) {
