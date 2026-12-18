@@ -392,6 +392,29 @@ function setProgressBarWidth_(slide, pct) {
   fillBar.setWidth(newWidth);
 }
 
+// ----------------------------------------------------------------------------
+// GO LIVE DATE box — template geometry notes (no code reads these at runtime;
+// {{GO_LIVE_DATE}} is just a plain token substituted by replaceAllTokens_).
+// Recorded here because the three shapes around this cluster are easy to
+// mix up and a wrong one was targeted once, which hid the value entirely:
+//   - p1_i51: the "GO LIVE DATE" LABEL bar (light-blue background, navy text
+//     "GO LIVE DATE"). Sits on TOP of the upper portion of the navy box below.
+//   - p1_i27: the actual dark-navy highlight BOX (background fill only, no
+//     text of its own). This is what reads as "the navy box" visually.
+//   - p1_i28: the VALUE text shape (contains the {{GO_LIVE_DATE}} token,
+//     white text, MIDDLE-aligned). This must be positioned so its vertical
+//     center falls in the portion of p1_i27 NOT covered by p1_i51 — i.e.
+//     below p1_i51's bottom edge — or the white text renders over p1_i51's
+//     light-blue fill and becomes nearly invisible (low contrast), or gets
+//     z-order-covered by it if p1_i28 isn't in front.
+// Fixed (2026-12-19) by repositioning p1_i28 via Slides API
+// updatePageElementTransform to translateY=1,957,071 EMU, scaleY=0.08
+// (translateX/scaleX unchanged — horizontal centering was already fine),
+// landing it centered in the exposed navy strip below the label bar, and by
+// bringing p1_i28 to front (updatePageElementsZOrder, BRING_TO_FRONT) so it
+// always paints over p1_i51/p1_i27 regardless of future template edits.
+// ----------------------------------------------------------------------------
+
 // The TITLE box ("PMO-xxxx | <project name>") is a single line in the
 // template at its default 20.4pt, but a long project name wraps onto a
 // second line and bleeds into the "PROJECT STATUS REPORT" subtitle right
