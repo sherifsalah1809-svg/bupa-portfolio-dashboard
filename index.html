@@ -311,7 +311,6 @@
     <button class="tab-btn" data-tab="projects" role="tab">Projects</button>
     <button class="tab-btn" data-tab="milestones" role="tab" style="display:none">Milestones</button>
     <button class="tab-btn" data-tab="raid" role="tab">RAID Log</button>
-    <button class="tab-btn" data-tab="weekly" role="tab" style="display:none">Weekly Activities</button>
     <button class="tab-btn" data-tab="weekly-updates" role="tab">Weekly Updates</button>
     <button class="tab-btn" data-tab="project-plan" role="tab">Project Plan</button>
     <button class="tab-btn" data-tab="stakeholders" role="tab">Stakeholders</button>
@@ -332,13 +331,6 @@
     </div>
     <div class="section">
       <div class="section-head">
-        <h2>Planned Tasks for Today</h2>
-      </div>
-      <p class="note">Weekly Activities dated today, across all projects.</p>
-      <div class="table-wrap" id="today-tasks-table"></div>
-    </div>
-    <div class="section">
-      <div class="section-head">
         <h2>Needs Attention — At Risk &amp; Delayed Projects</h2>
       </div>
       <p class="note">Filtered to Status = At Risk or Delayed. Includes a link to each project's own Slides deck.</p>
@@ -352,7 +344,7 @@
         <h2>All Projects</h2>
         <button class="btn primary" id="add-project-btn">+ Add Project</button>
       </div>
-      <p class="note">Click a project name to open its Overview, Impacted Systems, Milestones, RAID Log and Weekly Activities. Click a column header to sort.</p>
+      <p class="note">Click a project name to open its Overview, Impacted Systems, Milestones and RAID Log. Click a column header to sort.</p>
       <div class="filter-bar" id="projects-filter-bar">
         <input type="text" id="projects-search" class="filter-input" placeholder="Search projects…">
         <select id="projects-filter-function" class="filter-select"><option value="">All Functions</option></select>
@@ -386,37 +378,18 @@
   <section id="tab-raid" class="tab-panel">
     <div class="section">
       <div class="section-head">
-        <h2>RAID Log &amp; Activities</h2>
-        <div style="display:flex;gap:10px;flex-wrap:wrap">
-          <button class="btn primary" id="add-raid-all-btn">+ Add RAID Item</button>
-          <button class="btn primary" id="add-weekly-all-btn">+ Add Activity</button>
-        </div>
+        <h2>RAID Log</h2>
+        <button class="btn primary" id="add-raid-all-btn">+ Add RAID Item</button>
       </div>
-      <p class="note">RAID items and weekly activities together, in one list — activities are tagged with Type "Activity". Pick the project from the dropdown when adding. You can also manage a single project's RAID items and weekly activities from its detail view under the Projects tab.</p>
+      <p class="note">Pick the project from the dropdown when adding. You can also manage a single project's RAID items from its detail view under the Projects tab.</p>
       <div class="filter-bar" id="raid-filter-bar">
-        <input type="text" id="raid-search" class="filter-input" placeholder="Search RAID log &amp; activities…">
+        <input type="text" id="raid-search" class="filter-input" placeholder="Search RAID log…">
         <select id="raid-filter-project" class="filter-select"><option value="">All Projects</option></select>
         <select id="raid-filter-function" class="filter-select"><option value="">All Functions</option></select>
         <button class="btn small" id="raid-filter-clear">Clear filters</button>
         <span class="note" id="raid-filter-count"></span>
       </div>
       <div class="table-wrap" id="raid-all-table"></div>
-    </div>
-  </section>
-
-  <section id="tab-weekly" class="tab-panel" style="display:none">
-    <div class="section">
-      <div class="section-head">
-        <h2>Weekly Activities</h2>
-      </div>
-      <div class="filter-bar" id="weekly-filter-bar" style="display:none">
-        <input type="text" id="weekly-search" class="filter-input" placeholder="Search weekly activities…">
-        <select id="weekly-filter-project" class="filter-select"><option value="">All Projects</option></select>
-        <select id="weekly-filter-function" class="filter-select"><option value="">All Functions</option></select>
-        <button class="btn small" id="weekly-filter-clear">Clear filters</button>
-        <span class="note" id="weekly-filter-count"></span>
-      </div>
-      <div class="table-wrap" id="weekly-table"></div>
     </div>
   </section>
 
@@ -497,7 +470,7 @@
         <div class="detail-sub" id="detail-sub"></div>
       </div>
       <div style="display:flex; gap:8px;">
-        <button class="btn" id="detail-copy-status-btn">Copy Weekly Status</button>
+        <button class="btn" id="detail-copy-status-btn">Copy Status Summary</button>
         <button class="btn" id="detail-export-pdf-btn">Export to PDF</button>
         <button class="btn" id="detail-edit-btn">Edit Project</button>
         <button class="btn danger" id="detail-delete-btn">Delete Project</button>
@@ -522,11 +495,6 @@
     <div class="section">
       <div class="section-head"><h2>RAID Log</h2><button class="btn small primary" id="add-raid-btn">+ Add RAID Item</button></div>
       <div class="table-wrap" id="detail-raid-table"></div>
-    </div>
-
-    <div class="section">
-      <div class="section-head"><h2>Weekly Activities</h2><button class="btn small primary" id="add-weekly-btn">+ Add Activity</button></div>
-      <div class="table-wrap" id="detail-weekly-table"></div>
     </div>
   </div>
 </div>
@@ -566,7 +534,7 @@
     "PMO-439": "https://1drv.ms/p/c/e766498daae38a6d/IQCsk7ERWbNgR5DFSaGt0Dg5AY9bWRWgzgD5Oyn-vUCdd80?e=ztMgj4"
   };
 
-  let DATA = { Portfolio: [], Milestones: [], "RAID Log": [], "Weekly Activities": [], Stakeholders: [] };
+  let DATA = { Portfolio: [], Milestones: [], "RAID Log": [], Stakeholders: [] };
   const READ_ONLY = !APPS_SCRIPT_URL;
 
   // ======== helpers ========
@@ -783,12 +751,11 @@
   }
   async function apiLoadAll() {
     if (READ_ONLY) {
-      const [portfolio, milestones, raid, stakeholders, weekly] = await Promise.all([
+      const [portfolio, milestones, raid, stakeholders] = await Promise.all([
         d3.csv(csvUrl("Portfolio"), d3.autoType), d3.csv(csvUrl("Milestones"), d3.autoType),
-        d3.csv(csvUrl("RAID Log"), d3.autoType), d3.csv(csvUrl("Stakeholders"), d3.autoType),
-        d3.csv(csvUrl("Weekly Activities"), d3.autoType)
+        d3.csv(csvUrl("RAID Log"), d3.autoType), d3.csv(csvUrl("Stakeholders"), d3.autoType)
       ]);
-      return { Portfolio: portfolio, Milestones: milestones, "RAID Log": raid, "Weekly Activities": weekly, Stakeholders: stakeholders };
+      return { Portfolio: portfolio, Milestones: milestones, "RAID Log": raid, Stakeholders: stakeholders };
     }
     const res = await fetchWithTimeout(APPS_SCRIPT_URL + "?action=list&sheet=all");
     const json = await res.json();
@@ -1074,18 +1041,8 @@
     { key: "Depends On", label: "Depends On (Milestone)", type: "select", optionsFn: milestoneDependencyOptions, placeholder: "None", full: true },
     { key: "Notes", label: "Notes", type: "textarea", full: true }
   ];
-  const WEEKLY_FIELDS = [
-    PROJECT_KEY_FIELD,
-    { key: "Activity", label: "Activity", type: "textarea", required: true, full: true },
-    { key: "Type", label: "Type", type: "select", options: ["Last Week", "Upcoming Week"] },
-    { key: "Owner", label: "Owner" },
-    { key: "Date", label: "Date", type: "date" },
-    { key: "Status", label: "Status", type: "select", options: ["Planned", "In Progress", "Partial Completed", "Completed"] },
-    { key: "Notes", label: "Notes", type: "textarea", full: true }
-  ];
   const MILESTONE_STATUS_OPTIONS = ["Not Started", "In Progress", "On-Track", "At Risk", "Delayed", "Completed"];
   const RAID_STATUS_OPTIONS = ["Open", "Closed"];
-  const WEEKLY_STATUS_OPTIONS = ["Planned", "In Progress", "Partial Completed", "Completed"];
 
   // --- Inline Status editing: click a status pill in a table to change it without opening the full edit modal ---
   function editableStatusPill(row, value, statusOptions, sheet) {
@@ -1177,14 +1134,6 @@
       ["Due", "Due"], ["Status", "Status", (td, raw, row) => td.appendChild(editableStatusPill(row, raw, RAID_STATUS_OPTIONS, "RAID Log"))],
       ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editRaid(row), () => deleteRaid(row)))]
     ], "No RAID items yet.", { key: "detail-raid", onSort: renderDetail });
-
-    const wk = DATA["Weekly Activities"].filter((r) => str(r["Project Key"]) === String(currentProjectKey))
-      .sort((a, b) => { const da = parseDate(a["Date"]), db = parseDate(b["Date"]); if (!da && !db) return 0; if (!da) return 1; if (!db) return -1; return db - da; });
-    renderTable(document.getElementById("detail-weekly-table"), wk, [
-      ["Activity", "Activity"], ["Type", "Type"], ["Owner", "Owner"], ["Date", "Date"],
-      ["Status", "Status", (td, raw, row) => td.appendChild(editableStatusPill(row, raw, WEEKLY_STATUS_OPTIONS, "Weekly Activities"))],
-      ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editWeekly(row), () => deleteWeekly(row)))]
-    ], "No weekly activities yet.", { key: "detail-weekly", onSort: renderDetail });
   }
 
   // ======== local-state CRUD application ========
@@ -1194,7 +1143,7 @@
   // could otherwise read a Sheet that hasn't finished propagating the write yet).
   // A quiet background refresh still runs afterwards to stay in sync with the backend
   // (e.g. a server-computed "Last Updated" timestamp) without blocking the UI.
-  const ID_FIELD = { Portfolio: "Key", Milestones: "Row ID", "RAID Log": "Row ID", "Weekly Activities": "Row ID" };
+  const ID_FIELD = { Portfolio: "Key", Milestones: "Row ID", "RAID Log": "Row ID" };
   function applyCreateLocal(sheet, fields, newId) {
     const idField = ID_FIELD[sheet];
     DATA[sheet].push(Object.assign({}, fields, { [idField]: newId }));
@@ -1210,7 +1159,6 @@
     if (cascade && sheet === "Portfolio") {
       DATA.Milestones = DATA.Milestones.filter((r) => str(r["Project Key"]) !== String(id));
       DATA["RAID Log"] = DATA["RAID Log"].filter((r) => str(r["Project Key"]) !== String(id));
-      DATA["Weekly Activities"] = DATA["Weekly Activities"].filter((r) => str(r["Project Key"]) !== String(id));
     }
   }
   function afterLocalChange() {
@@ -1292,42 +1240,12 @@
     try { await apiDelete("RAID Log", row["Row ID"]); applyDeleteLocal("RAID Log", row["Row ID"]); afterLocalChange(); } catch (err) { alert(err.message); }
   }
 
-  // --- Weekly CRUD ---
-  document.getElementById("add-weekly-btn").addEventListener("click", () => {
-    openForm("Add Weekly Activity", WEEKLY_FIELDS, { "Project Key": currentProjectKey }, async (values) => {
-      const pk = values["Project Key"];
-      const newId = await apiCreate("Weekly Activities", values, pk);
-      applyCreateLocal("Weekly Activities", values, newId);
-      afterLocalChange();
-    });
-  });
-  document.getElementById("add-weekly-all-btn").addEventListener("click", () => {
-    openForm("Add Weekly Activity", WEEKLY_FIELDS, {}, async (values) => {
-      const pk = values["Project Key"];
-      const newId = await apiCreate("Weekly Activities", values, pk);
-      applyCreateLocal("Weekly Activities", values, newId);
-      afterLocalChange();
-    });
-  });
-  function editWeekly(row) {
-    openForm("Edit Weekly Activity (" + projectLabel(row["Project Key"]) + ")", WEEKLY_FIELDS, row, async (values) => {
-      await apiUpdate("Weekly Activities", row["Row ID"], values);
-      applyUpdateLocal("Weekly Activities", row["Row ID"], values);
-      afterLocalChange();
-    });
-  }
-  async function deleteWeekly(row) {
-    if (!confirm("Delete this weekly activity?")) return;
-    try { await apiDelete("Weekly Activities", row["Row ID"]); applyDeleteLocal("Weekly Activities", row["Row ID"]); afterLocalChange(); } catch (err) { alert(err.message); }
-  }
-
   // --- Export entire workbook (all sheets, unfiltered) to a single Excel file ---
   function exportAllToExcel() {
     const SHEET_EXPORTS = [
       ["Portfolio", "Projects"],
       ["Milestones", "Milestones"],
       ["RAID Log", "RAID Log"],
-      ["Weekly Activities", "Weekly Activities"],
       ["Stakeholders", "Stakeholders"]
     ];
     const wb = XLSX.utils.book_new();
@@ -1345,7 +1263,7 @@
   const exportAllBtn = document.getElementById("export-all-excel-btn");
   if (exportAllBtn) exportAllBtn.addEventListener("click", exportAllToExcel);
 
-  // --- Export project detail view (Overview, Impacted Systems, Milestones, RAID, Weekly Activities) to PDF ---
+  // --- Export project detail view (Overview, Impacted Systems, Milestones, RAID) to PDF ---
   async function exportProjectToPDF() {
     const btn = document.getElementById("detail-export-pdf-btn");
     const modal = document.getElementById("detail-modal");
@@ -1388,32 +1306,15 @@
   }
   document.getElementById("detail-export-pdf-btn").addEventListener("click", exportProjectToPDF);
 
-  // --- Build & copy a plain-text weekly status summary (latest weekly update + open RAID items) ---
-  function buildWeeklyStatusText() {
+  // --- Build & copy a plain-text status summary (open RAID items) ---
+  function buildStatusSummaryText() {
     const p = DATA.Portfolio.find((r) => str(r["Key"]) === String(currentProjectKey));
     if (!p) return "";
-    const wk = DATA["Weekly Activities"].filter((r) => str(r["Project Key"]) === String(currentProjectKey))
-      .sort((a, b) => { const da = parseDate(a["Date"]), db = parseDate(b["Date"]); if (!da && !db) return 0; if (!da) return 1; if (!db) return -1; return db - da; });
-    let latestDate = null;
-    wk.forEach((r) => { const d = parseDate(r["Date"]); if (d && (!latestDate || d > latestDate)) latestDate = d; });
-    const latestEntries = latestDate
-      ? wk.filter((r) => { const d = parseDate(r["Date"]); return d && d.getTime() === latestDate.getTime(); })
-      : wk.slice(0, 1);
     const raid = DATA["RAID Log"].filter((r) => str(r["Project Key"]) === String(currentProjectKey) && str(r["Status"]) !== "Closed");
 
     const lines = [];
     lines.push(p["Key"] + " — " + str(p["Project"]));
     lines.push("Status: " + str(p["Status"]) + (p["Progress"] ? " (" + formatPercent(p["Progress"]) + ")" : ""));
-    lines.push("");
-    lines.push("Latest Weekly Update" + (latestEntries.length && latestEntries[0]["Date"] ? " (" + str(latestEntries[0]["Date"]) + ")" : "") + ":");
-    if (latestEntries.length) {
-      latestEntries.forEach((r) => {
-        lines.push("- [" + (str(r["Type"]) || "Update") + "] " + str(r["Activity"]) +
-          (r["Owner"] ? " (" + str(r["Owner"]) + ")" : "") + (r["Status"] ? " — " + str(r["Status"]) : ""));
-      });
-    } else {
-      lines.push("- No weekly activities logged yet.");
-    }
     lines.push("");
     lines.push("Open RAID Items (" + raid.length + "):");
     if (raid.length) {
@@ -1427,9 +1328,9 @@
     }
     return lines.join("\n");
   }
-  async function copyWeeklyStatus() {
+  async function copyStatusSummary() {
     const btn = document.getElementById("detail-copy-status-btn");
-    const text = buildWeeklyStatusText();
+    const text = buildStatusSummaryText();
     const original = btn.textContent;
     let ok = false;
     try {
@@ -1447,7 +1348,7 @@
     btn.textContent = ok ? "Copied!" : "Copy failed";
     setTimeout(() => { btn.textContent = original; }, 1500);
   }
-  document.getElementById("detail-copy-status-btn").addEventListener("click", copyWeeklyStatus);
+  document.getElementById("detail-copy-status-btn").addEventListener("click", copyStatusSummary);
 
   // --- Project CRUD ---
   document.getElementById("add-project-btn").addEventListener("click", () => {
@@ -1467,7 +1368,7 @@
   });
   document.getElementById("detail-delete-btn").addEventListener("click", async () => {
     const p = DATA.Portfolio.find((r) => str(r["Key"]) === String(currentProjectKey));
-    if (!confirm("Delete project \"" + str(p["Project"]) + "\" and all its milestones, RAID items and weekly activities? This cannot be undone.")) return;
+    if (!confirm("Delete project \"" + str(p["Project"]) + "\" and all its milestones and RAID items? This cannot be undone.")) return;
     try {
       await apiDelete("Portfolio", p["Key"], true);
       applyDeleteLocal("Portfolio", p["Key"], true);
@@ -1484,7 +1385,7 @@
     });
   }
   async function deleteProjectRow(row) {
-    if (!confirm("Delete project \"" + str(row["Project"]) + "\" and all its milestones, RAID items and weekly activities? This cannot be undone.")) return;
+    if (!confirm("Delete project \"" + str(row["Project"]) + "\" and all its milestones and RAID items? This cannot be undone.")) return;
     try { await apiDelete("Portfolio", row["Key"], true); applyDeleteLocal("Portfolio", row["Key"], true); afterLocalChange(); } catch (err) { alert(err.message); }
   }
 
@@ -1684,10 +1585,9 @@
   }
   wireProjectFilterControls();
 
-  // ======== generic project-linked filter/search (Milestones, RAID, Weekly) ========
+  // ======== generic project-linked filter/search (Milestones, RAID) ========
   const milestoneFilters = { search: "", project: "", function: "" };
   const raidFilters = { search: "", project: "", function: "" };
-  const weeklyFilters = { search: "", project: "", function: "" };
   const stakeholderFilters = { search: "" };
   const weeklyUpdatesFilters = { search: "", project: "", function: "" };
   const projectPlanFilters = { search: "", project: "", function: "" };
@@ -1775,7 +1675,6 @@
   }
   wireLinkedFilterControls("milestones", milestoneFilters, render);
   wireLinkedFilterControls("raid", raidFilters, render);
-  wireLinkedFilterControls("weekly", weeklyFilters, render);
   wireLinkedFilterControls("weekly-updates", weeklyUpdatesFilters, render);
   wireLinkedFilterControls("project-plan", projectPlanFilters, render);
   (function wireStakeholderFilterControls() {
@@ -1787,11 +1686,11 @@
     if (clearEl) clearEl.addEventListener("click", () => { stakeholderFilters.search = ""; searchEl.value = ""; render(); });
   })();
 
-  // ======== global search (Projects, Milestones, RAID, Weekly Activities) ========
+  // ======== global search (Projects, Milestones, RAID) ========
   function globalSearch(query) {
     const q = query.trim().toLowerCase();
     if (!q) return null;
-    const results = { projects: [], milestones: [], raid: [], weekly: [] };
+    const results = { projects: [], milestones: [], raid: [] };
     DATA.Portfolio.forEach((r) => {
       if ([r["Key"], r["Project"], r["Business SPOC"], r["Function"], r["Status"], r["Overview"]].some((v) => str(v).toLowerCase().includes(q))) {
         results.projects.push(r);
@@ -1807,11 +1706,6 @@
         results.raid.push(r);
       }
     });
-    DATA["Weekly Activities"].forEach((r) => {
-      if ([r["Activity"], r["Type"], r["Owner"], r["Notes"], r["Status"], projectLabel(r["Project Key"])].some((v) => str(v).toLowerCase().includes(q))) {
-        results.weekly.push(r);
-      }
-    });
     return results;
   }
   function hideGlobalSearch() {
@@ -1823,7 +1717,7 @@
     if (!panel) return;
     panel.innerHTML = "";
     if (!results) { panel.classList.remove("open"); return; }
-    const total = results.projects.length + results.milestones.length + results.raid.length + results.weekly.length;
+    const total = results.projects.length + results.milestones.length + results.raid.length;
     if (!total) {
       const empty = document.createElement("div");
       empty.className = "global-search-empty";
@@ -1866,14 +1760,6 @@
         if (sel) sel.value = raidFilters.project;
         showTab("raid"); render();
       });
-    addGroup("Weekly Activities", results.weekly,
-      (r) => projectLabel(r["Project Key"]) + " — " + str(r["Activity"]),
-      (r) => {
-        raidFilters.project = String(r["Project Key"]);
-        const sel = document.getElementById("raid-filter-project");
-        if (sel) sel.value = raidFilters.project;
-        showTab("raid"); render();
-      });
     panel.classList.add("open");
   }
   (function wireGlobalSearch() {
@@ -1890,7 +1776,7 @@
 
   // ======== main render ========
   function render() {
-    const portfolio = DATA.Portfolio, milestones = DATA.Milestones, raid = DATA["RAID Log"], weekly = DATA["Weekly Activities"], stakeholders = DATA.Stakeholders;
+    const portfolio = DATA.Portfolio, milestones = DATA.Milestones, raid = DATA["RAID Log"], stakeholders = DATA.Stakeholders;
 
     const by = {};
     STATUS_ORDER.forEach((s) => (by[s] = 0));
@@ -1909,15 +1795,6 @@
     const byFn = {};
     portfolio.forEach((r) => { const f = str(r["Function"]) || "Unspecified"; byFn[f] = (byFn[f] || 0) + 1; });
     barChart(document.querySelector("#chart-function .chart-target"), Object.keys(byFn).sort().map((f) => ({ function: f, count: byFn[f] })), "function", "count");
-
-    const todayStr0 = new Date(); todayStr0.setHours(0, 0, 0, 0);
-    const todayTasks = weekly.filter((r) => { const d = parseDate(r["Date"]); return d && d.getTime() === todayStr0.getTime(); })
-      .sort((a, b) => str(a["Project Key"]).localeCompare(str(b["Project Key"])));
-    renderTable(document.getElementById("today-tasks-table"), todayTasks, [
-      ["Project Key", "Project", (td, raw) => { td.textContent = projectLabel(raw); }],
-      ["Activity", "Activity"], ["Type", "Type"], ["Owner", "Owner"],
-      ["Status", "Status", (td, raw, row) => td.appendChild(editableStatusPill(row, raw, WEEKLY_STATUS_OPTIONS, "Weekly Activities"))]
-    ], "No activities dated today.", { key: "today-tasks" });
 
     const attentionRows = portfolio.filter((r) => ["At Risk", "Delayed"].includes(str(r["Status"]))).sort((a, b) => str(a["Key"]).localeCompare(str(b["Key"])));
     renderTable(document.getElementById("attention-table"), attentionRows, [
@@ -1948,26 +1825,15 @@
     ], "No milestones found.", { key: "milestones-all" });
 
     populateLinkedFilterOptions("raid");
-    const raidMapped = raid.map((r) => Object.assign({}, r, { _source: "RAID Log", _orig: r }));
-    const weeklyMapped = weekly.map((r) => ({
-      "Row ID": r["Row ID"], "Project Key": r["Project Key"], "Type": "Activity",
-      "Description": r["Activity"], "Likelihood": "", "Owner": r["Owner"], "Due": r["Date"],
-      "Status": r["Status"], "Notes": r["Notes"], _source: "Weekly Activities", _orig: r
-    }));
-    const raidAll = raidMapped.concat(weeklyMapped).sort((a, b) => str(a["Project Key"]).localeCompare(str(b["Project Key"])));
-    const raidFiltered = filterLinkedRows(raidAll, raidFilters, ["Type", "Description", "Owner", "Notes", "Status"], "raid-filter-count", "RAID item / activity");
+    const raidAll = raid.slice().sort((a, b) => str(a["Project Key"]).localeCompare(str(b["Project Key"])));
+    const raidFiltered = filterLinkedRows(raidAll, raidFilters, ["Type", "Description", "Owner", "Notes", "Status"], "raid-filter-count", "RAID item");
     renderTable(document.getElementById("raid-all-table"), raidFiltered, [
       ["Project Key", "Project", (td, raw) => { td.textContent = projectLabel(raw); }], ["Type", "Type"],
       ["Description", "Description", (td, raw, row) => { td.textContent = str(raw); appendDependencyBadge(td, row); }], ["Likelihood", "Likelihood"],
       ["Owner", "Owner"], ["Due", "Due"],
-      ["Status", "Status", (td, raw, row) => td.appendChild(editableStatusPill(row, raw,
-        row._source === "Weekly Activities" ? WEEKLY_STATUS_OPTIONS : RAID_STATUS_OPTIONS,
-        row._source === "Weekly Activities" ? "Weekly Activities" : "RAID Log"))], ["Notes", "Notes"],
-      ["_actions", "", (td, _, row) => td.appendChild(rowActions(
-        () => row._source === "Weekly Activities" ? editWeekly(row._orig) : editRaid(row._orig),
-        () => row._source === "Weekly Activities" ? deleteWeekly(row._orig) : deleteRaid(row._orig)
-      ))]
-    ], "No RAID items or activities found.", { key: "raid-all" });
+      ["Status", "Status", (td, raw, row) => td.appendChild(editableStatusPill(row, raw, RAID_STATUS_OPTIONS, "RAID Log"))], ["Notes", "Notes"],
+      ["_actions", "", (td, _, row) => td.appendChild(rowActions(() => editRaid(row), () => deleteRaid(row)))]
+    ], "No RAID items found.", { key: "raid-all" });
 
     const stakeholdersFiltered = filterStakeholderRows(stakeholders, ["Name", "Organization / Role", "Project(s)", "Notes"]);
     renderTable(document.getElementById("stakeholders-table"), stakeholdersFiltered, [
