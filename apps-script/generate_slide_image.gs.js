@@ -126,6 +126,7 @@ function handleGenerateSlideImage_(payload) {
 
       applyStatusFormatting_(slide, tokens);
       replaceAllTokens_(pres, tokens);
+      fitTitleFontSize_(slide, tokens['TITLE']);
       setProgressBarWidth_(slide, tokens._progressPct);
       pres.saveAndClose();
 
@@ -389,6 +390,35 @@ function setProgressBarWidth_(slide, pct) {
   var clamped = Math.max(0, Math.min(100, pct));
   var newWidth = Math.max(1, PROGRESS_TRACK_WIDTH_PT * (clamped / 100));
   fillBar.setWidth(newWidth);
+}
+
+// The TITLE box ("PMO-xxxx | <project name>") is a single line in the
+// template at its default 20.4pt, but a long project name wraps onto a
+// second line and bleeds into the "PROJECT STATUS REPORT" subtitle right
+// below it, since the box's height is fixed (autofit off). Rather than
+// resizing the template box (which risks colliding with the logo artwork
+// baked into the slide background image), shrink the font just enough that
+// the title's estimated rendered width fits within the box on one line.
+// TITLE_SHAPE_ID's box is ~561pt wide in the template; 540pt below already
+// backs off for the shape's internal left/right text insets.
+var TITLE_SHAPE_ID = 'p1_i2';
+var TITLE_BOX_USABLE_WIDTH_PT = 540;
+var TITLE_MAX_FONT_PT = 20.4;   // template's original/default size — short titles are untouched
+var TITLE_MIN_FONT_PT = 12;     // floor so an extreme-length title stays readable rather than vanishing
+var TITLE_CHAR_WIDTH_FACTOR = 0.49; // conservative avg glyph width for bold Calibri, as a fraction of font size
+
+function fitTitleFontSize_(slide, titleText) {
+  var shape;
+  try {
+    shape = slide.getPageElementById(TITLE_SHAPE_ID).asShape();
+  } catch (e) {
+    return; // template changed / ID stale — skip rather than throw
+  }
+  var len = String(titleText || '').length;
+  if (!len) return;
+  var fitSize = TITLE_BOX_USABLE_WIDTH_PT / (len * TITLE_CHAR_WIDTH_FACTOR);
+  var fontSize = Math.max(TITLE_MIN_FONT_PT, Math.min(TITLE_MAX_FONT_PT, fitSize));
+  shape.getText().getTextStyle().setFontSize(fontSize);
 }
 
 // ---- PNG EXPORT VIA SLIDES API THUMBNAIL ENDPOINT ------------------------------
